@@ -1,0 +1,94 @@
+﻿# ============================================================================
+# MediCore - PostgreSQL Otomatik Veritabanı Kurulum Scripti (Windows PowerShell)
+# Sorumlu: Furkan Korkmaz (@furkankorkmaz35 - 2528002008) | Issue #3
+# Kullanım: .\database\setup_db.ps1
+# ============================================================================
+
+param(
+    [string]$DbHost = "localhost",
+    [int]$DbPort = 5432,
+    [string]$DbUser = "postgres",
+    [string]$DbName = "medicore_db",
+    [string]$Password = ""
+)
+
+$ErrorActionPreference = "Stop"
+
+# psql.exe yolunu bul
+$psql = Get-Command psql -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+if (-not $psql) {
+    $candidates = Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending
+    if ($candidates) {
+        $psql = $candidates[0].FullName
+    }
+}
+
+if (-not $psql) {
+    Write-Error "psql.exe bulunamadı! Lütfen PostgreSQL kurulu olduğundan emin olun."
+    exit 1
+}
+
+Write-Host "Kullanılan psql: $psql" -ForegroundColor Cyan
+
+# Şifreyi .env veya parametre üzerinden al, yoksa güvenli biçimde sor
+$envFile = Join-Path $PSScriptRoot "..\backend\.env"
+if (-not $Password -and (Test-Path $envFile)) {
+    $line = Get-Content $envFile | Where-Object { $_ -match '^PGPASSWORD=' } | Select-Object -First 1
+    if ($line) {
+        $Password = ($line -split '=', 2)[1].Trim()
+    }
+}
+
+if (-not $Password) {
+    $sec = Read-Host "PostgreSQL ($DbUser) şifresini girin" -AsSecureString
+    $BSTR = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+    $Password = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($BSTR)
+}
+
+$env:PGPASSWORD = $Password
+$env:PGCLIENTENCODING = "UTF8"
+
+Write-Host "`n[1/7] '$DbName' veritabanı kontrol ediliyor..." -ForegroundColor Yellow
+$exists = & $psql -h $DbHost -p $DbPort -U $DbUser -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$DbName';"
+if ($exists -ne "1") {
+    & $psql -h $DbHost -p $DbPort -U $DbUser -d postgres -c "CREATE DATABASE $DbName WITH ENCODING 'UTF8';"
+    Write-Host "Veritabanı '$DbName' oluşturuldu." -ForegroundColor Green
+} else {
+    Write-Host "Veritabanı '$DbName' zaten mevcut, şema yenilenecek." -ForegroundColor DarkGray
+}
+
+$scripts = @(
+    "01_schema_and_constraints.sql",
+    "02_functions_and_views.sql",
+    "03_stored_procedures.sql",
+    "04_roles_security_masking.sql",
+    "05_seed_realistic_data.sql",
+    "06_indexes_and_performance.sql"
+)
+
+$i = 2
+foreach ($script in $scripts) {
+    $path = Join-Path $PSScriptRoot $script
+    if (Test-Path $path) {
+        Write-Host "[$i/7] Çalıştırılıyor: $script ..." -ForegroundColor Yellow
+        & $psql -v ON_ERROR_STOP=1 -h $DbHost -p $DbPort -U $DbUser -d $DbName -f $path
+    } else {
+        Write-Host "[$i/7] Atlanıyor (henüz PR birleştirilmedi): $script" -ForegroundColor DarkGray
+    }
+    $i++
+}
+
+Write-Host "`nKurulum başarıyla tamamlandı! Tablo satır sayıları:" -ForegroundColor Green
+& $psql -h $DbHost -p $DbPort -U $DbUser -d $DbName -c "
+SELECT 'bolumler' AS tablo, COUNT(*) AS kayit FROM bolumler
+UNION ALL SELECT 'doktorlar', COUNT(*) FROM doktorlar
+UNION ALL SELECT 'hastalar', COUNT(*) FROM hastalar
+UNION ALL SELECT 'randevular', COUNT(*) FROM randevular
+UNION ALL SELECT 'muayeneler', COUNT(*) FROM muayeneler
+UNION ALL SELECT 'ilaclar', COUNT(*) FROM ilaclar
+UNION ALL SELECT 'receteler', COUNT(*) FROM receteler
+UNION ALL SELECT 'recete_detaylari', COUNT(*) FROM recete_detaylari
+UNION ALL SELECT 'faturalar', COUNT(*) FROM faturalar
+UNION ALL SELECT 'denetim_loglari', COUNT(*) FROM denetim_loglari
+ORDER BY kayit DESC;
+"
