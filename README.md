@@ -1,0 +1,95 @@
+# MediCore — Hastane Yönetim & Randevu Sistemi (PostgreSQL VTYS Projesi)
+
+**Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji Fakültesi**  
+Veritabanı Yönetim Sistemleri (VTYS) Dönem Projesi
+
+MediCore, **PostgreSQL (RDBMS)** üzerine inşa edilmiş; 10 normalize varlık (3NF/BCNF), 6 farklı türde 15+ veri bütünlüğü kısıtı, 6 View, 1 Materialized View, 3 atomik Stored Procedure, 6 Kullanıcı Tanımlı Fonksiyon (UDF), 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (RBAC + RLS), 50.000+ satırlık veri seti üzerinde `EXPLAIN ANALYZE` performans optimizasyonu ve modern web arayüzü barındıran bir hastane yönetim platformudur.
+
+---
+
+## Ekip Üyeleri
+
+| Üye | Öğrenci No | GitHub | Sorumluluk Alanı |
+| :--- | :---: | :--- | :--- |
+| **Furkan Korkmaz** | `2528002008` | [@furkankorkmaz35](https://github.com/furkankorkmaz35) | Proje Lideri, ER/Normalizasyon, Veritabanı Şeması, Seed Veri & Temel Backend API |
+| **Mehmet Uygun** | `242804009` | [@MehmetUygun0](https://github.com/MehmetUygun0) | Kullanıcı Tanımlı Fonksiyonlar (UDF), View/Materialized View & Stored Procedure Katmanı |
+| **Ahmet Alperen Aydoğdu** | `242804012` | [@MoonBorn0](https://github.com/MoonBorn0) | RBAC Yetkilendirme, Dinamik Veri Maskeleme, RLS & Sorgu Performans İndekslemesi |
+| **Oğuz Han Uyar** | `242802016` | [@theOguz16](https://github.com/theOguz16) | React + Vite Web Ön Yüzü, Trello Takibi & MCBÜ HFTTF Proje Sunumu |
+
+---
+
+## Görev Dağılımı & GitHub Issue Takibi
+
+Detaylı görev kartları, kabul kriterleri ve branch kuralları için [docs/Gorev_Dagilimi.md](docs/Gorev_Dagilimi.md) dosyasına bakabilirsiniz.
+
+| Issue | Görev | Sorumlu | Durum |
+| :---: | :--- | :--- | :---: |
+| `#1` | Proje İskeleti, Görev Dağılımı, ER Diyagramı ve 1NF-3NF Normalizasyon Raporu | `@furkankorkmaz35` | Tamamlandı |
+| `#2` | 10 Normalize Varlık, Anahtarlar, 15+ Constraint ve Denetim Trigger Şeması | `@furkankorkmaz35` | Tamamlandı |
+| `#3` | 10.000 Hasta + 51.600+ Randevuluk Gerçekçi Seed Veri Seti ve Kurulum Scripti | `@furkankorkmaz35` | Tamamlandı |
+| `#4` | Node.js + Express + PostgreSQL Temel Backend API ve Rol Bağlantı Katmanı | `@furkankorkmaz35` | Tamamlandı |
+| `#5` | 6 UDF, 6 View ve 1 Materialized View Geliştirilmesi | `@MehmetUygun0` | Açık |
+| `#6` | 3 Atomik Stored Procedure ve Randevu/Muayene API Endpointleri | `@MehmetUygun0` | Açık |
+| `#7` | 4 PostgreSQL Rolü (RBAC), Dinamik Veri Maskeleme ve RLS | `@MoonBorn0` | Açık |
+| `#8` | 5 İndeksleme Stratejisi ve `EXPLAIN (ANALYZE, BUFFERS)` Benchmarkı | `@MoonBorn0` | Açık |
+| `#9` | React + Vite Web Ön Yüz Uygulaması | `@theOguz16` | Açık |
+| `#10` | MCBÜ HFTTF Sunum Şablonu, Trello Panosu ve Final Demo Hazırlığı | `@theOguz16` | Açık |
+
+---
+
+## İster – Çözüm Özeti (100 Puanlık RDBMS - PostgreSQL Kriterleri)
+
+- **Veritabanı Tasarımı (50 Puan):**
+  - **10 Varlık:** `bolumler`, `doktorlar`, `hastalar`, `randevular`, `muayeneler`, `ilaclar`, `receteler`, `recete_detaylari`, `faturalar`, `denetim_loglari`
+  - **Normalizasyon:** 1NF → 2NF → 3NF/BCNF ([docs/ER_ve_Normalizasyon_Raporu.md](docs/ER_ve_Normalizasyon_Raporu.md))
+  - **Anahtar & Bütünlük:** Identity PK, `ON DELETE RESTRICT / CASCADE` FK, çifte randevu engelleyen partial unique index ve audit log trigger'ları
+  - **6 Türde 15+ Constraint:** `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`, `CHECK`, `DEFAULT`
+  - **Performans Stratejileri:** B-Tree Composite, Partial Index, Covering Index (`INCLUDE`), GIN Trigram (`pg_trgm`) ve Materialized View
+- **Programlanabilir Nesneler (30 Puan):** 3 Stored Procedure, 6 View (+1 Materialized View), 6 UDF
+- **Güvenlik & Maskeleme (10 Puan):** 4 PostgreSQL rolü (`rol_hastane_admin`, `rol_doktor`, `rol_sekreter`, `rol_analist`), maskeli görünümler ve RLS
+- **Ön Yüz (10 Puan):** React + Vite yönetim paneli
+
+---
+
+## Kurulum
+
+### 1. Veritabanı Kurulumu (PostgreSQL 16/18)
+```powershell
+# backend/.env.example dosyasını backend/.env olarak kopyalayıp PostgreSQL şifrenizi girin
+Copy-Item backend\.env.example backend\.env
+
+# Tek komutla veritabanı, şema ve 51.600+ satırlık veri setini kurun
+.\database\setup_db.ps1
+```
+
+### 2. Backend API'yi Başlatma
+```powershell
+cd backend
+npm install
+npm run dev
+# Sağlık kontrolü: http://localhost:4000/api/health
+```
+
+---
+
+## Klasör Yapısı
+
+```text
+medicore-hastane-vtys/
+├── database/
+│   ├── 01_schema_and_constraints.sql   # [Furkan] 10 tablo, anahtarlar, 15+ constraint, audit trigger
+│   ├── 02_functions_and_views.sql      # [Mehmet] 6 UDF + 6 View + 1 Materialized View
+│   ├── 03_stored_procedures.sql        # [Mehmet] 3 atomik Stored Procedure
+│   ├── 04_roles_security_masking.sql   # [Ahmet Alperen] 4 rol, RBAC, maskeleme, RLS
+│   ├── 05_seed_realistic_data.sql      # [Furkan] 10.000 hasta + 51.600+ randevu seed verisi
+│   ├── 06_indexes_and_performance.sql  # [Ahmet Alperen] 5 indeks stratejisi
+│   ├── 07_benchmark_queries.sql        # [Ahmet Alperen] EXPLAIN ANALYZE kıyaslamaları
+│   └── setup_db.ps1                    # [Furkan] Otomatik kurulum scripti
+├── backend/                            # Node.js + Express + pg REST API
+├── frontend/                           # [Oğuz Han] React + Vite Web Ön Yüzü
+├── docs/
+│   ├── ER_ve_Normalizasyon_Raporu.md   # [Furkan] ER diyagramı & 1NF-3NF analizi
+│   ├── Gorev_Dagilimi.md               # [Furkan] Ekip görev dağılımı & Trello planı
+│   └── Sunum_Icerigi_MCBU.md           # [Oğuz Han] MCBÜ HFTTF sunum içeriği
+└── README.md
+```
