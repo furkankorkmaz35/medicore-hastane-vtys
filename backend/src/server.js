@@ -20,7 +20,7 @@ app.use('/api', coreRoutes);
 
 // Ekip üyelerinin ekleyeceği modül bağlantı noktaları:
 // Mehmet (#6):        app.use('/api/appointments', require('./routes/appointments'));
-// Ahmet Alperen (#7): app.use('/api/security',     require('./routes/security'));
+app.use('/api/security', require('./routes/security')); // Ahmet Alperen (#7)
 // Ahmet Alperen (#8): app.use('/api/performance',  require('./routes/performance'));
 
 app.get('/', (req, res) => {
@@ -34,6 +34,7 @@ app.get('/', (req, res) => {
       'GET  /api/patients',
       'POST /api/patients',
       'GET  /api/audit-logs',
+      'GET  /api/security/probe',
     ],
   });
 });
