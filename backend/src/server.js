@@ -8,6 +8,7 @@ const cors = require('cors');
 require('dotenv').config();
 
 const coreRoutes = require('./routes/core');
+const appointmentsRoutes = require('./routes/appointments');
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -15,13 +16,13 @@ const PORT = Number(process.env.PORT || 4000);
 app.use(cors());
 app.use(express.json());
 
-// Furkan (#4): Çekirdek API rotaları
+// Çekirdek ve Randevu/Muayene/View API rotaları
 app.use('/api', coreRoutes);
+app.use('/api', appointmentsRoutes);
 
-// Ekip üyelerinin ekleyeceği modül bağlantı noktaları:
-// Mehmet (#6):        app.use('/api/appointments', require('./routes/appointments'));
-// Ahmet Alperen (#7): app.use('/api/security',     require('./routes/security'));
-// Ahmet Alperen (#8): app.use('/api/performance',  require('./routes/performance'));
+// Eklenmeyi bekleyen güvenlik ve performans modülleri:
+// Issue #7: app.use('/api', require('./routes/security'));
+// Issue #8: app.use('/api', require('./routes/performance'));
 
 app.get('/', (req, res) => {
   res.json({
