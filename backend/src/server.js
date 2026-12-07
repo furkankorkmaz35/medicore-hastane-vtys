@@ -9,6 +9,7 @@ require('dotenv').config();
 
 const coreRoutes = require('./routes/core');
 const appointmentsRoutes = require('./routes/appointments');
+const securityRoutes = require('./routes/security');
 
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
@@ -16,12 +17,12 @@ const PORT = Number(process.env.PORT || 4000);
 app.use(cors());
 app.use(express.json());
 
-// Çekirdek ve Randevu/Muayene/View API rotaları
+// Güvenlik/Maskeleme, Çekirdek ve Randevu/Muayene/View API rotaları
+app.use('/api', securityRoutes);
 app.use('/api', coreRoutes);
 app.use('/api', appointmentsRoutes);
 
-// Eklenmeyi bekleyen güvenlik ve performans modülleri:
-// Issue #7: app.use('/api', require('./routes/security'));
+// Eklenmeyi bekleyen performans modülü:
 // Issue #8: app.use('/api', require('./routes/performance'));
 
 app.get('/', (req, res) => {
