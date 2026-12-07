@@ -262,6 +262,7 @@ const ALLOWED_VIEWS = new Set([
   'vw_doktor_is_yuku',
   'vw_kritik_ilac_stogu',
   'vw_hasta_tibbi_ozet',
+  'vw_kritik_tahlil_sonuclari',
   'mv_aylik_bolum_performans',
 ]);
 

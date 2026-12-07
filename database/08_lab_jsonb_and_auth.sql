@@ -1,0 +1,217 @@
+-- ============================================================================
+-- MediCore - Hastane Yönetim & Randevu Sistemi
+-- 08_lab_jsonb_and_auth.sql
+-- İleri Seviye Eklemeler:
+--   1) 11. Varlık: tahliller (Yarı yapısal JSONB sonuçlar + GIN indeksi)
+--   2) 12. Varlık: kullanicilar (pgcrypto bcrypt parola hashleme + UDF #7)
+--   3) Stored Procedure #4: sp_ilac_stok_ekle (Atomik stok girişi + denetim)
+--   4) View #7: vw_kritik_tahlil_sonuclari
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+DROP VIEW IF EXISTS vw_kritik_tahlil_sonuclari CASCADE;
+DROP TABLE IF EXISTS tahliller CASCADE;
+DROP TABLE IF EXISTS kullanicilar CASCADE;
+
+-- ============================================================================
+-- 11. TAHLILLER (Yarı Yapısal JSONB + GIN İndeksli Laboratuvar Sonuçları)
+-- ============================================================================
+CREATE TABLE tahliller (
+    tahlil_id       INT GENERATED ALWAYS AS IDENTITY,
+    randevu_id      INT NOT NULL,
+    tahlil_turu     VARCHAR(60) NOT NULL,
+    sonuc_json      JSONB NOT NULL,
+    kritik_bulgu    BOOLEAN NOT NULL DEFAULT FALSE,
+    tahlil_tarihi   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_tahliller PRIMARY KEY (tahlil_id),
+    CONSTRAINT fk_tahliller_randevu FOREIGN KEY (randevu_id)
+        REFERENCES randevular (randevu_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+    CONSTRAINT chk_tahliller_json_obj CHECK (jsonb_typeof(sonuc_json) = 'object')
+);
+
+CREATE INDEX idx_tahliller_sonuc_gin ON tahliller USING GIN (sonuc_json jsonb_path_ops);
+CREATE INDEX idx_tahliller_kritik ON tahliller (tahlil_tarihi DESC) WHERE kritik_bulgu = TRUE;
+
+-- ============================================================================
+-- 12. KULLANICILAR (Uygulama Oturumu + pgcrypto Bcrypt Hash)
+-- ============================================================================
+CREATE TABLE kullanicilar (
+    kullanici_id    INT GENERATED ALWAYS AS IDENTITY,
+    ad_soyad        VARCHAR(100) NOT NULL,
+    email           VARCHAR(120) NOT NULL,
+    parola_hash     TEXT NOT NULL,
+    pg_rolu         VARCHAR(40) NOT NULL,
+    aktif           BOOLEAN NOT NULL DEFAULT TRUE,
+    olusturma_tarihi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT pk_kullanicilar PRIMARY KEY (kullanici_id),
+    CONSTRAINT uq_kullanicilar_email UNIQUE (email),
+    CONSTRAINT chk_kullanicilar_rol CHECK (
+        pg_rolu IN ('rol_hastane_admin', 'rol_doktor', 'rol_sekreter', 'rol_analist')
+    )
+);
+
+-- ============================================================================
+-- UDF 7: pgcrypto ile Gerçek Parola Doğrulama Fonksiyonu
+-- ============================================================================
+CREATE OR REPLACE FUNCTION fn_kullanici_dogrula(
+    p_email  VARCHAR,
+    p_parola TEXT
+)
+RETURNS TABLE (
+    kullanici_id INT,
+    ad_soyad     VARCHAR,
+    email        VARCHAR,
+    pg_rolu      VARCHAR
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT k.kullanici_id, k.ad_soyad, k.email, k.pg_rolu
+    FROM kullanicilar k
+    WHERE lower(k.email) = lower(trim(p_email))
+      AND k.aktif = TRUE
+      AND k.parola_hash = crypt(p_parola, k.parola_hash)
+    LIMIT 1;
+$$;
+
+-- ============================================================================
+-- SP 4: Eczane / Admin Atomik İlaç Stok Girişi + Denetim Kaydı
+-- ============================================================================
+CREATE OR REPLACE PROCEDURE sp_ilac_stok_ekle(
+    IN    p_ilac_id     INT,
+    IN    p_eklenecek   INT,
+    IN    p_aciklama    TEXT DEFAULT 'Depo stok girişi',
+    INOUT p_yeni_stok   INT  DEFAULT NULL
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_ilac_adi VARCHAR(120);
+BEGIN
+    IF p_eklenecek IS NULL OR p_eklenecek <= 0 THEN
+        RAISE EXCEPTION 'Eklenecek stok miktarı pozitif olmalıdır.'
+            USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE ilaclar
+    SET stok_miktari = stok_miktari + p_eklenecek
+    WHERE ilac_id = p_ilac_id
+    RETURNING ilac_adi, stok_miktari INTO v_ilac_adi, p_yeni_stok;
+
+    IF v_ilac_adi IS NULL THEN
+        RAISE EXCEPTION 'İlaç (ID: %) bulunamadı.', p_ilac_id
+            USING ERRCODE = 'P0002';
+    END IF;
+
+    INSERT INTO denetim_loglari (tablo_adi, islem_tipi, kayit_id, yapan_kullanici, aktif_rol, detay)
+    VALUES (
+        'ilaclar',
+        'UPDATE',
+        p_ilac_id,
+        SESSION_USER,
+        CURRENT_USER,
+        format('%s stoğuna +%s eklendi (Yeni stok: %s) — %s', v_ilac_adi, p_eklenecek, p_yeni_stok, COALESCE(p_aciklama, '-'))
+    );
+END;
+$$;
+
+-- ============================================================================
+-- VIEW 7: Kritik Laboratuvar Tahlil Sonuçları (Maskeli Hasta Bilgisiyle)
+-- ============================================================================
+CREATE OR REPLACE VIEW vw_kritik_tahlil_sonuclari AS
+SELECT
+    t.tahlil_id,
+    t.randevu_id,
+    t.tahlil_turu,
+    t.sonuc_json,
+    t.kritik_bulgu,
+    t.tahlil_tarihi,
+    h.ad || ' ' || h.soyad                   AS hasta_ad_soyad,
+    fn_tc_maskele(h.tc_kimlik_no)            AS maskeli_tc,
+    d.unvan || ' ' || d.ad || ' ' || d.soyad AS doktor_ad_soyad,
+    b.bolum_adi
+FROM tahliller t
+JOIN randevular r ON r.randevu_id = t.randevu_id
+JOIN hastalar h   ON h.hasta_id = r.hasta_id
+JOIN doktorlar d  ON d.doktor_id = r.doktor_id
+JOIN bolumler b   ON b.bolum_id = d.bolum_id
+ORDER BY t.tahlil_tarihi DESC;
+
+-- ============================================================================
+-- ÖRNEK KULLANICILAR (Şifre tüm demo hesaplar için: medicore123)
+-- ============================================================================
+INSERT INTO kullanicilar (ad_soyad, email, parola_hash, pg_rolu) VALUES
+('Furkan Korkmaz (Sistem Yöneticisi)', 'admin@medicore.com',    crypt('medicore123', gen_salt('bf')), 'rol_hastane_admin'),
+('Prof. Dr. Selim Karahan',            'doktor@medicore.com',   crypt('medicore123', gen_salt('bf')), 'rol_doktor'),
+('Ayşe Demir (Poliklinik Sekreteri)',  'sekreter@medicore.com', crypt('medicore123', gen_salt('bf')), 'rol_sekreter'),
+('Veri Analisti (BI Raporlama)',       'analist@medicore.com',  crypt('medicore123', gen_salt('bf')), 'rol_analist');
+
+-- ============================================================================
+-- ÖRNEK YARI YAPISAL JSONB TAHLİL KAYITLARI (2.000 Tahlil)
+-- ============================================================================
+INSERT INTO tahliller (randevu_id, tahlil_turu, sonuc_json, kritik_bulgu, tahlil_tarihi)
+SELECT
+    r.randevu_id,
+    CASE (r.randevu_id % 4)
+        WHEN 0 THEN 'Hemogram (Tam Kan Sayımı)'
+        WHEN 1 THEN 'Biyokimya & Kan Şekeri Paneli'
+        WHEN 2 THEN 'Kardiyak & Lipid Profili'
+        ELSE 'Vital Bulgular & Alerji Paneli'
+    END AS tahlil_turu,
+    CASE (r.randevu_id % 4)
+        WHEN 0 THEN jsonb_build_object(
+            'hemoglobin_g_dL', round((10.5 + (r.randevu_id % 70) * 0.1)::numeric, 1),
+            'wbc_10e3',        round((4.0  + (r.randevu_id % 95) * 0.1)::numeric, 1),
+            'trombosit',       140 + (r.randevu_id % 260)
+        )
+        WHEN 1 THEN jsonb_build_object(
+            'aclik_glukoz_mg_dL', 75 + (r.randevu_id % 145),
+            'hba1c_yuzde',        round((4.8 + (r.randevu_id % 42) * 0.1)::numeric, 1),
+            'kreatinin_mg_dL',    round((0.6 + (r.randevu_id % 12) * 0.1)::numeric, 2)
+        )
+        WHEN 2 THEN jsonb_build_object(
+            'ldl_kolesterol', 80 + (r.randevu_id % 140),
+            'hdl_kolesterol', 35 + (r.randevu_id % 35),
+            'troponin_ng_L',  round((2.0 + (r.randevu_id % 45) * 0.5)::numeric, 1)
+        )
+        ELSE jsonb_build_object(
+            'tansiyon',    (110 + (r.randevu_id % 55))::text || '/' || (70 + (r.randevu_id % 30))::text,
+            'nabiz_bpm',   60 + (r.randevu_id % 55),
+            'spo2_yuzde',  93 + (r.randevu_id % 7),
+            'alerjiler',   CASE WHEN r.randevu_id % 5 = 0 THEN jsonb_build_array('Penisilin', 'Polen') ELSE jsonb_build_array('Bilinen yok') END
+        )
+    END AS sonuc_json,
+    (r.randevu_id % 7 = 0) AS kritik_bulgu,
+    r.randevu_tarihi + r.randevu_saati + INTERVAL '45 minutes'
+FROM randevular r
+WHERE r.durum = 'TAMAMLANDI'
+ORDER BY r.randevu_id DESC
+LIMIT 2000;
+
+-- ============================================================================
+-- YENİ NESNELER İÇİN RBAC YETKİLERİ
+-- ============================================================================
+REVOKE ALL ON tahliller, kullanicilar, vw_kritik_tahlil_sonuclari FROM PUBLIC;
+REVOKE ALL ON PROCEDURE sp_ilac_stok_ekle(INT, INT, TEXT, INT) FROM PUBLIC;
+
+GRANT ALL PRIVILEGES ON tahliller, kullanicilar, vw_kritik_tahlil_sonuclari TO rol_hastane_admin;
+GRANT USAGE, SELECT ON SEQUENCE tahliller_tahlil_id_seq, kullanicilar_kullanici_id_seq TO rol_hastane_admin;
+GRANT EXECUTE ON PROCEDURE sp_ilac_stok_ekle(INT, INT, TEXT, INT) TO rol_hastane_admin;
+
+GRANT SELECT, INSERT ON tahliller TO rol_doktor;
+GRANT USAGE, SELECT ON SEQUENCE tahliller_tahlil_id_seq TO rol_doktor;
+GRANT SELECT ON vw_kritik_tahlil_sonuclari TO rol_doktor, rol_analist;
+
+GRANT EXECUTE ON FUNCTION fn_kullanici_dogrula(VARCHAR, TEXT) TO rol_hastane_admin, rol_doktor, rol_sekreter, rol_analist;
+
+ANALYZE tahliller;
+ANALYZE kullanicilar;

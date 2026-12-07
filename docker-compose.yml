@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: medicore_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PGPASSWORD:-123456}
+      POSTGRES_DB: medicore_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - medicore_pgdata:/var/lib/postgresql/data
+      - ./database/01_schema_and_constraints.sql:/docker-entrypoint-initdb.d/01_schema_and_constraints.sql:ro
+      - ./database/02_functions_and_views.sql:/docker-entrypoint-initdb.d/02_functions_and_views.sql:ro
+      - ./database/03_stored_procedures.sql:/docker-entrypoint-initdb.d/03_stored_procedures.sql:ro
+      - ./database/04_roles_security_masking.sql:/docker-entrypoint-initdb.d/04_roles_security_masking.sql:ro
+      - ./database/05_seed_realistic_data.sql:/docker-entrypoint-initdb.d/05_seed_realistic_data.sql:ro
+      - ./database/06_indexes_and_performance.sql:/docker-entrypoint-initdb.d/06_indexes_and_performance.sql:ro
+      - ./database/08_lab_jsonb_and_auth.sql:/docker-entrypoint-initdb.d/08_lab_jsonb_and_auth.sql:ro
+
+volumes:
+  medicore_pgdata:

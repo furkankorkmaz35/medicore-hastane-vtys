@@ -5,6 +5,8 @@ import {
   Building2,
   CalendarCheck,
   Database,
+  Download,
+  PackagePlus,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -20,20 +22,42 @@ const fmtInt = (v) => new Intl.NumberFormat('tr-TR').format(Number(v || 0));
 export default function DashboardPage({ role, health }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let active = true;
+  const loadDashboard = () => {
     setLoading(true);
     setError('');
     apiRequest('/dashboard', { role })
-      .then((res) => active && setData(res))
-      .catch((err) => active && setError(err.message))
-      .finally(() => active && setLoading(false));
-    return () => {
-      active = false;
-    };
+      .then((res) => setData(res))
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    setNotice('');
+    loadDashboard();
   }, [role]);
+
+  const handleRestock = async (ilacId) => {
+    setNotice('');
+    setError('');
+    try {
+      const res = await apiRequest(`/medications/${ilacId}/restock`, {
+        method: 'POST',
+        role,
+        body: { miktar: 50, aciklama: 'Dashboard hızlı stok ikmali' },
+      });
+      setNotice(res.message);
+      loadDashboard();
+    } catch (err) {
+      setError(`Stok Ekleme Reddedildi [${err.pgCode || err.status}]: ${err.message}`);
+    }
+  };
+
+  const handleExportCsv = () => {
+    window.open(`/api/reports/export/departments.csv?role=${encodeURIComponent(role)}`, '_blank');
+  };
 
   const maxGelir = Math.max(...(data?.bolumler || []).map((b) => Number(b.brut_gelir || 0)), 1);
   const maxAyCiro = Math.max(...(data?.aylikTrend || []).map((a) => Number(a.toplam_ciro || 0)), 1);
@@ -41,6 +65,7 @@ export default function DashboardPage({ role, health }) {
   return (
     <div>
       {error && <div className="alert alert-error">{error}</div>}
+      {notice && <div className="alert alert-success">{notice}</div>}
 
       <div className="kpi-grid">
         <div className="kpi-card">
@@ -88,7 +113,12 @@ export default function DashboardPage({ role, health }) {
                   <h3><Building2 size={18} /> Bölüm Doluluk & Gelir Raporu</h3>
                   <p className="card-subtitle">Kaynak: <code className="mono">vw_bolum_doluluk_ve_gelir</code></p>
                 </div>
-                <span className="badge badge-teal">View #3</span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <button className="btn btn-outline btn-sm" onClick={handleExportCsv}>
+                    <Download size={14} /> Excel (CSV)
+                  </button>
+                  <span className="badge badge-teal">View #3</span>
+                </div>
               </div>
               {data?.bolumler?.length ? (
                 <div className="table-wrap">
@@ -175,6 +205,7 @@ export default function DashboardPage({ role, health }) {
                       <th>Mevcut Stok</th>
                       <th>Kritik Eşik</th>
                       <th>Toplam Reçete Edilen</th>
+                      <th>Hızlı İkmal (SP #4)</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -186,6 +217,11 @@ export default function DashboardPage({ role, health }) {
                         <td><span className="badge badge-red">{i.stok_miktari} adet</span></td>
                         <td>{i.kritik_esik} adet</td>
                         <td>{fmtInt(i.toplam_recete_edilen)} kutu</td>
+                        <td>
+                          <button className="btn btn-primary btn-sm" onClick={() => handleRestock(i.ilac_id)}>
+                            <PackagePlus size={13} /> +50 Stok
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

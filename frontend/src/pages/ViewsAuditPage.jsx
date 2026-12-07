@@ -9,6 +9,7 @@ const VIEWS = [
   { id: 'vw_doktor_is_yuku', label: 'vw_doktor_is_yuku', desc: 'Doktor bazlı iş yükü ve üretilen ciro' },
   { id: 'vw_kritik_ilac_stogu', label: 'vw_kritik_ilac_stogu', desc: 'Kritik eşik altındaki ilaç stok uyarıları' },
   { id: 'vw_hasta_tibbi_ozet', label: 'vw_hasta_tibbi_ozet', desc: 'Hasta bazlı ziyaret, reçete ve toplam ödeme özeti' },
+  { id: 'vw_kritik_tahlil_sonuclari', label: 'vw_kritik_tahlil_sonuclari', desc: 'Yarı yapısal JSONB laboratuvar tahlil sonuçları (maskeli)' },
   { id: 'mv_aylik_bolum_performans', label: 'mv_aylik_bolum_performans (MV)', desc: 'Ön-hesaplanmış aylık bölüm performans Materialized View' },
 ];
 

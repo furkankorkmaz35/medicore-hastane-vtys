@@ -2,9 +2,12 @@ import React, { useEffect, useState } from 'react';
 import {
   Activity,
   CalendarDays,
+  Database,
   Eye,
   Gauge,
+  KeyRound,
   LayoutDashboard,
+  LogOut,
   Shield,
   Users,
 } from 'lucide-react';
@@ -14,13 +17,15 @@ import AppointmentsPage from './pages/AppointmentsPage';
 import PatientsSecurityPage from './pages/PatientsSecurityPage';
 import ViewsAuditPage from './pages/ViewsAuditPage';
 import PerformancePage from './pages/PerformancePage';
+import ArchitectureLabsPage from './pages/ArchitectureLabsPage';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Genel Bakış', desc: 'KPI, Bölüm Gelirleri, Materialized View ve Kritik Stoklar', icon: LayoutDashboard },
-  { id: 'appointments', label: 'Randevu & Muayene', desc: 'UDF Müsaitlik, 3 Atomik Stored Procedure ve Faturalama', icon: CalendarDays },
+  { id: 'dashboard', label: 'Genel Bakış', desc: 'KPI, Bölüm Gelirleri (CSV), Materialized View ve Stok İkmali', icon: LayoutDashboard },
+  { id: 'appointments', label: 'Randevu & Muayene', desc: 'UDF Müsaitlik, Atomik Stored Procedure ve Faturalama', icon: CalendarDays },
   { id: 'patients', label: 'Hastalar & Güvenlik', desc: 'RBAC Rolleri, KVKK Maskeleme, RLS ve Constraint Testi', icon: Users },
-  { id: 'views', label: 'View & Denetim', desc: '6 View + 1 Materialized View ve Audit Trigger Logları', icon: Eye },
-  { id: 'performance', label: 'Performans Lab', desc: '51.600+ Satırda Canlı EXPLAIN (ANALYZE, BUFFERS)', icon: Gauge },
+  { id: 'architecture', label: 'Mimari & JSONB Tahlil', desc: 'Canlı PostgreSQL Sistem Kataloğu ve Yarı Yapısal JSONB Laboratuvar', icon: Database },
+  { id: 'views', label: 'View & Denetim', desc: '7 View + 1 Materialized View ve Audit Trigger Logları', icon: Eye },
+  { id: 'performance', label: 'Performans Lab', desc: '51.648 Satırda Canlı EXPLAIN (ANALYZE, BUFFERS)', icon: Gauge },
 ];
 
 const ROLES = [
@@ -30,11 +35,24 @@ const ROLES = [
   { id: 'rol_analist', label: 'Analist (Salt Okunur Raporlar)' },
 ];
 
+const DEMO_ACCOUNTS = [
+  { email: 'admin@medicore.com', label: 'Admin' },
+  { email: 'doktor@medicore.com', label: 'Doktor' },
+  { email: 'sekreter@medicore.com', label: 'Sekreter' },
+  { email: 'analist@medicore.com', label: 'Analist' },
+];
+
 export default function App() {
   const [page, setPage] = useState('dashboard');
   const [role, setRole] = useState('rol_hastane_admin');
   const [health, setHealth] = useState(null);
   const [healthErr, setHealthErr] = useState('');
+
+  const [authUser, setAuthUser] = useState(null);
+  const [showLogin, setShowLogin] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('admin@medicore.com');
+  const [loginPassword, setLoginPassword] = useState('medicore123');
+  const [loginErr, setLoginErr] = useState('');
 
   useEffect(() => {
     apiRequest('/health')
@@ -44,6 +62,22 @@ export default function App() {
       })
       .catch((err) => setHealthErr(err.message));
   }, []);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginErr('');
+    try {
+      const res = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: { email: loginEmail, password: loginPassword },
+      });
+      setAuthUser(res.user);
+      setRole(res.user.pg_rolu);
+      setShowLogin(false);
+    } catch (err) {
+      setLoginErr(err.message);
+    }
+  };
 
   const currentNav = NAV_ITEMS.find((n) => n.id === page);
 
@@ -56,7 +90,7 @@ export default function App() {
           </div>
           <div>
             <h1>MediCore</h1>
-            <span>PostgreSQL VTYS Projesi</span>
+            <span>PostgreSQL 18 VTYS</span>
           </div>
         </div>
 
@@ -82,7 +116,7 @@ export default function App() {
           <div style={{ marginTop: 4 }}>
             Durum:{' '}
             <span style={{ color: health ? '#34d399' : '#f87171', fontWeight: 600 }}>
-              {health ? 'Bağlı' : 'Bağlantı Bekleniyor'}
+              {health ? 'Bağlı (12 Tablo)' : 'Bağlantı Bekleniyor'}
             </span>
           </div>
         </div>
@@ -95,34 +129,101 @@ export default function App() {
             <p>{currentNav?.desc}</p>
           </div>
 
-          <div className="role-switcher">
-            <label htmlFor="role-select">
-              <Shield size={15} color="#0d9488" /> Aktif PG Rolü:
-            </label>
-            <select id="role-select" value={role} onChange={(e) => setRole(e.target.value)}>
-              {ROLES.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div className="role-switcher">
+              <label htmlFor="role-select">
+                <Shield size={15} color="#0d9488" /> PG Rolü:
+              </label>
+              <select
+                id="role-select"
+                value={role}
+                onChange={(e) => {
+                  setRole(e.target.value);
+                  setAuthUser(null);
+                }}
+              >
+                {ROLES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {authUser ? (
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={() => setAuthUser(null)}
+                title="Oturumu kapat"
+              >
+                <LogOut size={14} /> {authUser.ad_soyad.split(' ')[0]}
+              </button>
+            ) : (
+              <button className="btn btn-primary btn-sm" onClick={() => setShowLogin(true)}>
+                <KeyRound size={14} /> Giriş Yap (pgcrypto)
+              </button>
+            )}
           </div>
         </header>
 
         <main className="content">
           {healthErr && (
             <div className="alert alert-error">
-              Backend / PostgreSQL bağlantısı kurulamadı: {healthErr}. Lütfen <code className="mono">backend/.env</code> dosyasını ve API sunucusunu kontrol edin.
+              Backend / PostgreSQL bağlantısı kurulamadı: {healthErr}.
             </div>
           )}
 
           {page === 'dashboard' && <DashboardPage role={role} health={health} />}
           {page === 'appointments' && <AppointmentsPage role={role} />}
           {page === 'patients' && <PatientsSecurityPage role={role} />}
+          {page === 'architecture' && <ArchitectureLabsPage role={role} />}
           {page === 'views' && <ViewsAuditPage role={role} />}
           {page === 'performance' && <PerformancePage role={role} />}
         </main>
       </div>
+
+      {showLogin && (
+        <div className="modal-backdrop" onClick={() => setShowLogin(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <KeyRound size={18} color="#0d9488" /> PostgreSQL `pgcrypto` Kullanıcı Girişi
+            </h3>
+            <p style={{ fontSize: 13, color: '#64748b' }}>
+              Parolalar veritabanında bcrypt (<code className="mono">crypt()</code>) ile hashli saklanır ve <code className="mono">fn_kullanici_dogrula()</code> ile doğrulanır.
+            </p>
+            <div className="tab-strip">
+              {DEMO_ACCOUNTS.map((acc) => (
+                <button
+                  type="button"
+                  key={acc.email}
+                  className={`tab-chip ${loginEmail === acc.email ? 'active' : ''}`}
+                  onClick={() => {
+                    setLoginEmail(acc.email);
+                    setLoginPassword('medicore123');
+                  }}
+                >
+                  {acc.label}
+                </button>
+              ))}
+            </div>
+            {loginErr && <div className="alert alert-error">{loginErr}</div>}
+            <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="field">
+                <label>E-posta</label>
+                <input type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} required />
+              </div>
+              <div className="field">
+                <label>Parola (Demo: medicore123)</label>
+                <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setShowLogin(false)}>Kapat</button>
+                <button type="submit" className="btn btn-primary">Giriş Yap</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

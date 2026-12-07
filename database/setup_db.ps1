@@ -63,7 +63,8 @@ $scripts = @(
     "03_stored_procedures.sql",
     "04_roles_security_masking.sql",
     "05_seed_realistic_data.sql",
-    "06_indexes_and_performance.sql"
+    "06_indexes_and_performance.sql",
+    "08_lab_jsonb_and_auth.sql"
 )
 
 $i = 2
