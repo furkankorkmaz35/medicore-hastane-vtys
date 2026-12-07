@@ -93,7 +93,8 @@ CREATE POLICY pol_muayeneler_admin ON muayeneler
     USING (TRUE)
     WITH CHECK (TRUE);
 
-DROP POLICY IF EXISTS pol_muayeneler_doktor ON muayeneler
+DROP POLICY IF EXISTS pol_muayeneler_doktor ON muayeneler;
+CREATE POLICY pol_muayeneler_doktor ON muayeneler
     FOR SELECT
     TO rol_doktor
     USING (
