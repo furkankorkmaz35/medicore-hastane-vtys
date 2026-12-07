@@ -28,12 +28,12 @@ Detaylı görev kartları, kabul kriterleri ve branch kuralları için [docs/Gor
 | `#2` | 10 Normalize Varlık, Anahtarlar, 15+ Constraint ve Denetim Trigger Şeması | `@furkankorkmaz35` | Tamamlandı |
 | `#3` | 10.000 Hasta + 51.600+ Randevuluk Gerçekçi Seed Veri Seti ve Kurulum Scripti | `@furkankorkmaz35` | Tamamlandı |
 | `#4` | Node.js + Express + PostgreSQL Temel Backend API ve Rol Bağlantı Katmanı | `@furkankorkmaz35` | Tamamlandı |
-| `#5` | 6 UDF, 6 View ve 1 Materialized View Geliştirilmesi | `@MehmetUygun0` | Açık |
-| `#6` | 3 Atomik Stored Procedure ve Randevu/Muayene API Endpointleri | `@MehmetUygun0` | Açık |
-| `#7` | 4 PostgreSQL Rolü (RBAC), Dinamik Veri Maskeleme ve RLS | `@MoonBorn0` | Açık |
-| `#8` | 5 İndeksleme Stratejisi ve `EXPLAIN (ANALYZE, BUFFERS)` Benchmarkı | `@MoonBorn0` | Açık |
-| `#9` | React + Vite Web Ön Yüz Uygulaması | `@theOguz16` | Açık |
-| `#10` | MCBÜ HFTTF Sunum Şablonu, Trello Panosu ve Final Demo Hazırlığı | `@theOguz16` | Açık |
+| `#5` | 6 UDF, 6 View ve 1 Materialized View Geliştirilmesi | `@MehmetUygun0` / `@furkankorkmaz35` | Tamamlandı |
+| `#6` | 3 Atomik Stored Procedure ve Randevu/Muayene API Endpointleri | `@MehmetUygun0` / `@furkankorkmaz35` | Tamamlandı |
+| `#7` | 4 PostgreSQL Rolü (RBAC), Dinamik Veri Maskeleme ve RLS | `@MoonBorn0` / `@furkankorkmaz35` | Tamamlandı |
+| `#8` | 5 İndeksleme Stratejisi ve `EXPLAIN (ANALYZE, BUFFERS)` Benchmarkı | `@MoonBorn0` / `@furkankorkmaz35` | Tamamlandı |
+| `#9` | React + Vite Web Ön Yüz Uygulaması | `@theOguz16` / `@furkankorkmaz35` | Tamamlandı |
+| `#10` | MCBÜ HFTTF Sunum Şablonu, Trello Panosu ve Final Demo Hazırlığı | `@theOguz16` / `@furkankorkmaz35` | Tamamlandı |
 
 ---
 
@@ -65,9 +65,17 @@ Copy-Item backend\.env.example backend\.env
 ### 2. Backend API'yi Başlatma
 ```powershell
 cd backend
-npm install
-npm run dev
+npm.cmd install
+npm.cmd run dev
 # Sağlık kontrolü: http://localhost:4000/api/health
+```
+
+### 3. React + Vite Ön Yüzünü Başlatma
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run dev
+# Uygulama: http://localhost:5173
 ```
 
 ---

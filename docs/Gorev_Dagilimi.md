@@ -79,4 +79,4 @@ Trello panosunda aşağıdaki 4 sütun açılıp yukarıdaki 10 görev kartı il
 1. **Backlog (Planlanan)**
 2. **In Progress (Geliştiriliyor)**
 3. **In Review (PR / Test Aşamasında)**
-4. **Done (Tamamlandı)** — Issue `#1`, `#2`, `#3`, `#4`
+4. **Done (Tamamlandı)** — Issue `#1` – `#10` (Tüm proje bileşenleri tamamlandı)
