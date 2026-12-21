@@ -1,6 +1,7 @@
 -- ============================================================================
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 04_roles_security_masking.sql | Issue #7
+-- Sorumlu: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012)
 -- Rol Bazlı Yetkilendirme (RBAC), Dinamik Maskeleme ve Row-Level Security (RLS)
 -- ============================================================================
 

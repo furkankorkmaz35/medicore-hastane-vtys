@@ -2,10 +2,12 @@
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 08_lab_jsonb_and_auth.sql
 -- İleri Seviye Eklemeler:
---   1) 11. Varlık: tahliller (Yarı yapısal JSONB sonuçlar + GIN indeksi)
---   2) 12. Varlık: kullanicilar (pgcrypto bcrypt parola hashleme + UDF #7)
---   3) Stored Procedure #4: sp_ilac_stok_ekle (Atomik stok girişi + denetim)
---   4) View #7: vw_kritik_tahlil_sonuclari
+--   [Ahmet Alperen Aydoğdu | @MoonBorn0 - 242804012]:
+--     1) 11. Varlık: tahliller (Yarı yapısal JSONB sonuçlar + GIN indeksi)
+--     2) 12. Varlık: kullanicilar (pgcrypto bcrypt parola hashleme + UDF #7)
+--   [Mehmet Uygun | @MehmetUygun0 - 242804009]:
+--     3) Stored Procedure #4: sp_ilac_stok_ekle (Atomik stok girişi + denetim)
+--     4) View #7: vw_kritik_tahlil_sonuclari
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -87,6 +89,7 @@ $$;
 
 -- ============================================================================
 -- SP 4: Eczane / Admin Atomik İlaç Stok Girişi + Denetim Kaydı
+-- Sorumlu: Mehmet Uygun (@MehmetUygun0 - 242804009)
 -- ============================================================================
 CREATE OR REPLACE PROCEDURE sp_ilac_stok_ekle(
     IN    p_ilac_id     INT,

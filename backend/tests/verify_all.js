@@ -1,5 +1,6 @@
 // ============================================================================
 // MediCore — Otomatik Veritabanı Doğrulama Test Paketi (npm test)
+// Sorumlu: Oğuz Han Uyar (@theOguz16 - 242802016)
 // 12 Varlık, Constraint'ler, 7 View + MV, 7 UDF, 4 SP, RBAC, Maskeleme & JSONB
 // ============================================================================
 

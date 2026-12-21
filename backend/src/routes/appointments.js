@@ -1,6 +1,7 @@
 // ============================================================================
 // MediCore Backend — Randevu, Muayene, Fatura, Dashboard & View Rotaları
-// Issue #6: Stored Procedure ve View/UDF Entegrasyonu
+// Sorumlu: Mehmet Uygun (@MehmetUygun0 - 242804009) | Issue #6
+// Stored Procedure ve View/UDF Entegrasyonu
 // ============================================================================
 
 const express = require('express');

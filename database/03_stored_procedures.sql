@@ -1,6 +1,7 @@
 -- ============================================================================
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 03_stored_procedures.sql | Issue #6
+-- Sorumlu: Mehmet Uygun (@MehmetUygun0 - 242804009)
 -- 3 Atomik Stored Procedure (İster: En az 2 adet -> 3 adet)
 -- ============================================================================
 

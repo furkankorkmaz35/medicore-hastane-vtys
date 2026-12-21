@@ -1,3 +1,7 @@
+# ============================================================================
+# MediCore — Tam Yığın Docker Compose (PostgreSQL 18 + Backend + React Nginx)
+# Sorumlu: Oğuz Han Uyar (@theOguz16 - 242802016) | Issue #9-#10
+# ============================================================================
 services:
   postgres:
     image: postgres:18-alpine

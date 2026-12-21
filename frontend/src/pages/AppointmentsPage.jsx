@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — Randevu & Muayene Ekranı (UDF Slotlar + 3 Stored Procedure)
+// Ön Yüz: Oğuz Han Uyar (@theOguz16 - 242802016) | SQL/SP: Mehmet Uygun (@MehmetUygun0 - 242804009)
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import { CalendarPlus, CheckCircle2, Receipt, Stethoscope, XCircle } from 'lucide-react';
 import { apiRequest } from '../api';

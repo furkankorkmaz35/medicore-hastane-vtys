@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — Canlı PostgreSQL Katalog Gezgini & JSONB Tahlil Modülü
+// Ön Yüz: Oğuz Han Uyar (@theOguz16 - 242802016) | Şema/Katalog: Furkan Korkmaz (@furkankorkmaz35 - 2528002008)
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import { Braces, Database, FlaskConical, Layers, PlusCircle } from 'lucide-react';
 import { apiRequest } from '../api';

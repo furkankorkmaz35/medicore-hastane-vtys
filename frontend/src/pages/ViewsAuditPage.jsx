@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — 7 View + Materialized View İnceleyici & Audit Log Ekranı
+// Ön Yüz: Oğuz Han Uyar (@theOguz16 - 242802016) | View'lar: Mehmet Uygun (@MehmetUygun0 - 242804009)
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import { Eye, FileClock } from 'lucide-react';
 import { apiRequest } from '../api';

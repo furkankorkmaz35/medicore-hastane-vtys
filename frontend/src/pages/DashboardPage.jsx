@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — Genel Bakış (Dashboard, CSV İndirme, Stok İkmali)
+// Sorumlu: Oğuz Han Uyar (@theOguz16 - 242802016) | Issue #9
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import {
   Activity,

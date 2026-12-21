@@ -1,6 +1,7 @@
 -- ============================================================================
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 02_functions_and_views.sql | Issue #5
+-- Sorumlu: Mehmet Uygun (@MehmetUygun0 - 242804009)
 -- 6 Kullanıcı Tanımlı Fonksiyon (UDF) + 6 View + 1 Materialized View
 -- ============================================================================
 

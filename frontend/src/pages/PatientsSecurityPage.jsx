@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — Hastalar, KVKK Maskeleme, RBAC Probe & Constraint Testi
+// Ön Yüz: Oğuz Han Uyar (@theOguz16 - 242802016) | RBAC/RLS: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012)
+// ============================================================================
 import React, { useEffect, useState } from 'react';
 import { Lock, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react';
 import { apiRequest } from '../api';

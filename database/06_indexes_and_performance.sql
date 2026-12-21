@@ -1,6 +1,7 @@
 -- ============================================================================
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 06_indexes_and_performance.sql | Issue #8
+-- Sorumlu: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012)
 -- Sorgu Performansı İçin 5 Farklı İndeksleme & Optimizasyon Stratejisi
 -- ============================================================================
 

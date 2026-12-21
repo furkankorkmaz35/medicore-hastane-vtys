@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — Ortak API İstemcisi (X-DB-Role Başlık Yönetimi)
+// Sorumlu: Oğuz Han Uyar (@theOguz16 - 242802016) | Issue #9
+// ============================================================================
 // Nginx (5173) veya Vite proxy tüm '/api/*' isteklerini Express'e (4000) iletir.
 const API_BASE = '/api';
 

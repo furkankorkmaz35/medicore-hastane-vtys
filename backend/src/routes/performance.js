@@ -1,6 +1,7 @@
 // ============================================================================
 // MediCore Backend — Canlı Performans Laboratuvarı (EXPLAIN ANALYZE API)
-// Issue #8: İndeks Öncesi vs İndeks Sonrası Sorgu Performansı Kıyaslaması
+// Sorumlu: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012) | Issue #8
+// İndeks Öncesi vs İndeks Sonrası Sorgu Performansı Kıyaslaması
 // ============================================================================
 
 const express = require('express');

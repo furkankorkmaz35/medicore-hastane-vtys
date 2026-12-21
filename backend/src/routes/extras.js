@@ -1,5 +1,6 @@
 // ============================================================================
 // MediCore Backend — İleri Seviye Modüller
+// Sorumlu: Oğuz Han Uyar (@theOguz16 - 242802016)
 //   - pgcrypto Kullanıcı Girişi (/api/auth/login)
 //   - Canlı PostgreSQL Sistem Katalog Gezgini (/api/schema/catalog)
 //   - JSONB Laboratuvar Tahlilleri (/api/labs)

@@ -1,6 +1,7 @@
 -- ============================================================================
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 07_benchmark_queries.sql | Issue #8
+-- Sorumlu: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012)
 -- İndeks Öncesi / Sonrası EXPLAIN (ANALYZE, BUFFERS) Performans Kıyaslaması
 -- ============================================================================
 

@@ -1,4 +1,4 @@
-﻿# ============================================================================
+# ============================================================================
 # MediCore - PostgreSQL Otomatik Veritabanı Kurulum Scripti (Windows PowerShell)
 # Sorumlu: Furkan Korkmaz (@furkankorkmaz35 - 2528002008) | Issue #3
 # Kullanım: .\database\setup_db.ps1

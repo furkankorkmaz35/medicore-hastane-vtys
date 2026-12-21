@@ -1,3 +1,7 @@
+// ============================================================================
+// MediCore Frontend — Canlı EXPLAIN (ANALYZE, BUFFERS) Performans Laboratuvarı
+// Ön Yüz: Oğuz Han Uyar (@theOguz16 - 242802016) | İndeks & Benchmark: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012)
+// ============================================================================
 import React, { useState } from 'react';
 import { Gauge, HardDrive, Play, Zap } from 'lucide-react';
 import { apiRequest } from '../api';

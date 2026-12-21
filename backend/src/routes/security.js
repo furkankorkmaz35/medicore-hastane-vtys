@@ -1,6 +1,7 @@
 // ============================================================================
 // MediCore Backend — Rol Bazlı Maskeleme ve Canlı RBAC Güvenlik Testi
-// Issue #7: RBAC, Dinamik Maskeleme ve RLS Doğrulama Rotaları
+// Sorumlu: Ahmet Alperen Aydoğdu (@MoonBorn0 - 242804012) | Issue #7
+// RBAC, Dinamik Maskeleme ve RLS Doğrulama Rotaları
 // ============================================================================
 
 const express = require('express');
