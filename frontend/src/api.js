@@ -1,5 +1,12 @@
+// Nginx (5173) veya Vite proxy tüm '/api/*' isteklerini Express'e (4000) iletir.
 const API_BASE = '/api';
 
+/**
+ * Tüm ön yüz HTTP çağrılarının ortak yardımcısı:
+ * - Seçili PostgreSQL rolünü 'X-DB-Role' başlığıyla arka uca gönderir.
+ * - PostgreSQL'den gelen hata kodlarını (42501 yetki, 23514 CHECK, 23505 UNIQUE)
+ *   Error nesnesine ekleyerek ekranda anlaşılır uyarı gösterilmesini sağlar.
+ */
 export async function apiRequest(path, { method = 'GET', role = 'rol_hastane_admin', body } = {}) {
   const headers = {
     'X-DB-Role': role,

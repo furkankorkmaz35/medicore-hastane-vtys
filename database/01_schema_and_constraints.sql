@@ -6,7 +6,7 @@
 -- Bütünlük Trigger'ları ve Denetim Kaydı (Audit Log)
 -- ============================================================================
 
--- Trigram arama indeksi için eklenti
+-- Trigram arama indeksi (ILIKE '%kelime%') için PostgreSQL resmi eklentisi
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- Yeniden çalıştırılabilirlik için temiz kurulum
@@ -24,17 +24,19 @@ DROP TABLE IF EXISTS bolumler CASCADE;
 
 -- ============================================================================
 -- 1. BOLUMLER (Poliklinikler)
+-- 3NF NORMALİZASYON: Bölüm adı ve kat bilgisi doktorlar tablosunda tekrar
+-- edilmez; geçişli bağımlılığı (doktor -> bölüm -> kat) önlemek için ayrıldı.
 -- ============================================================================
 CREATE TABLE bolumler (
-    bolum_id        INT GENERATED ALWAYS AS IDENTITY,
-    bolum_adi       VARCHAR(100) NOT NULL,
-    kat_no          SMALLINT NOT NULL DEFAULT 1,
+    bolum_id        INT GENERATED ALWAYS AS IDENTITY, -- Otomatik artan birincil anahtar (PostgreSQL modern standart)
+    bolum_adi       VARCHAR(100) NOT NULL,            -- Zorunlu alan (NOT NULL kısıtı)
+    kat_no          SMALLINT NOT NULL DEFAULT 1,      -- Varsayılan değer (DEFAULT kısıtı)
     telefon         VARCHAR(15) NOT NULL,
     aktif           BOOLEAN NOT NULL DEFAULT TRUE,
 
-    CONSTRAINT pk_bolumler PRIMARY KEY (bolum_id),
-    CONSTRAINT uq_bolumler_adi UNIQUE (bolum_adi),
-    CONSTRAINT chk_bolumler_kat CHECK (kat_no BETWEEN -2 AND 20)
+    CONSTRAINT pk_bolumler PRIMARY KEY (bolum_id),               -- PRIMARY KEY kısıtı
+    CONSTRAINT uq_bolumler_adi UNIQUE (bolum_adi),               -- Aynı isimde 2 bölüm açılamaz (UNIQUE)
+    CONSTRAINT chk_bolumler_kat CHECK (kat_no BETWEEN -2 AND 20) -- Mantıksız kat numarası engeli (CHECK)
 );
 
 -- ============================================================================
@@ -56,8 +58,8 @@ CREATE TABLE doktorlar (
     CONSTRAINT pk_doktorlar PRIMARY KEY (doktor_id),
     CONSTRAINT fk_doktorlar_bolum FOREIGN KEY (bolum_id)
         REFERENCES bolumler (bolum_id)
-        ON DELETE RESTRICT
-        ON UPDATE CASCADE,
+        ON DELETE RESTRICT -- İçinde doktor bulunan bir poliklinik yanlışlıkla silinemez
+        ON UPDATE CASCADE, -- Bölüm ID değişirse doktor tablosunda da otomatik güncellenir
     CONSTRAINT uq_doktorlar_sicil UNIQUE (sicil_no),
     CONSTRAINT uq_doktorlar_email UNIQUE (email),
     CONSTRAINT chk_doktorlar_ucret CHECK (muayene_ucreti > 0),
@@ -84,15 +86,15 @@ CREATE TABLE hastalar (
     kayit_tarihi    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT pk_hastalar PRIMARY KEY (hasta_id),
-    CONSTRAINT uq_hastalar_tc UNIQUE (tc_kimlik_no),
-    CONSTRAINT chk_hastalar_tc_format CHECK (tc_kimlik_no ~ '^[1-9][0-9]{10}$'),
-    CONSTRAINT chk_hastalar_cinsiyet CHECK (cinsiyet IN ('E', 'K', 'D')),
+    CONSTRAINT uq_hastalar_tc UNIQUE (tc_kimlik_no),                       -- Aynı TC ile çift kayıt engeli
+    CONSTRAINT chk_hastalar_tc_format CHECK (tc_kimlik_no ~ '^[1-9][0-9]{10}$'), -- Regex: 0 ile başlayamaz, tam 11 rakam
+    CONSTRAINT chk_hastalar_cinsiyet CHECK (cinsiyet IN ('E', 'K', 'D')),  -- Sadece geçerli cinsiyet kodları
     CONSTRAINT chk_hastalar_kan_grubu CHECK (
         kan_grubu IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', '0+', '0-')
     ),
-    CONSTRAINT chk_hastalar_sigorta CHECK (sigorta_turu IN ('SGK', 'OZEL', 'YOK')),
+    CONSTRAINT chk_hastalar_sigorta CHECK (sigorta_turu IN ('SGK', 'OZEL', 'YOK')), -- UDF indirim hesabıyla uyumlu
     CONSTRAINT chk_hastalar_dogum CHECK (
-        dogum_tarihi >= DATE '1900-01-01' AND dogum_tarihi <= CURRENT_DATE
+        dogum_tarihi >= DATE '1900-01-01' AND dogum_tarihi <= CURRENT_DATE -- Gelecek tarihli doğum engeli
     )
 );
 
@@ -126,7 +128,10 @@ CREATE TABLE randevular (
     )
 );
 
--- İptal edilmemiş randevular için aynı doktora aynı tarih-saatte çifte kayıt engeli
+-- PARTIAL UNIQUE INDEX (Kısmi Tekillik İndeksi):
+-- Normal UNIQUE kullansaydık iptal edilen bir saat tekrar alınamazdı.
+-- WHERE durum <> 'IPTAL' sayesinde aktif randevularda çifte kayıt engellenir,
+-- ancak randevu iptal edilince aynı doktorun o saati yeni hastaya açılır.
 CREATE UNIQUE INDEX uq_randevu_doktor_slot_aktif
     ON randevular (doktor_id, randevu_tarihi, randevu_saati)
     WHERE durum <> 'IPTAL';
@@ -195,6 +200,8 @@ CREATE TABLE receteler (
 
 -- ============================================================================
 -- 8. RECETE_DETAYLARI (Reçeteler ve İlaçlar arasında M:N bağlantı tablosu)
+-- 1NF & 2NF: Bir reçetede birden çok ilaç olabileceği için ayrı tabloya alındı.
+-- İlacın adı/fiyatı ilaclar tablosunda, sadece reçeteye özel dozaj/adet burada.
 -- ============================================================================
 CREATE TABLE recete_detaylari (
     recete_id           INT NOT NULL,
@@ -203,14 +210,14 @@ CREATE TABLE recete_detaylari (
     kullanim_suresi_gun SMALLINT NOT NULL DEFAULT 7,
     adet                SMALLINT NOT NULL DEFAULT 1,
 
-    CONSTRAINT pk_recete_detaylari PRIMARY KEY (recete_id, ilac_id),
+    CONSTRAINT pk_recete_detaylari PRIMARY KEY (recete_id, ilac_id), -- Bileşik (Composite) PK
     CONSTRAINT fk_recete_detay_recete FOREIGN KEY (recete_id)
         REFERENCES receteler (recete_id)
-        ON DELETE CASCADE
+        ON DELETE CASCADE  -- Reçete silinirse altındaki ilaç satırları da yetim kalmaz, silinir
         ON UPDATE CASCADE,
     CONSTRAINT fk_recete_detay_ilac FOREIGN KEY (ilac_id)
         REFERENCES ilaclar (ilac_id)
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT -- Daha önce reçete edilmiş bir ilaç katalogdan silinemez
         ON UPDATE CASCADE,
     CONSTRAINT chk_recete_detay_adet CHECK (adet > 0 AND adet <= 20),
     CONSTRAINT chk_recete_detay_sure CHECK (kullanim_suresi_gun BETWEEN 1 AND 180)
@@ -262,7 +269,10 @@ CREATE TABLE denetim_loglari (
 );
 
 -- ============================================================================
--- DENETİM KAYDI TRIGGER FONKSİYONU
+-- DENETİM KAYDI TRIGGER FONKSİYONU (Audit Trail)
+-- SECURITY DEFINER: Sekreter/Doktor denetim_loglari tablosuna doğrudan yazamaz,
+-- ancak trigger bu fonksiyonu tablo sahibi yetkisiyle çalıştırıp logu yazar.
+-- current_setting('role', true): Hangi RBAC rolünün işlem yaptığını yakalar.
 -- ============================================================================
 CREATE OR REPLACE FUNCTION fn_denetim_kaydi_yaz()
 RETURNS TRIGGER

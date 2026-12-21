@@ -43,6 +43,8 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function App() {
+  // page: sol menüden seçilen aktif ekran | role: üst menüden seçilen PostgreSQL RBAC rolü
+  // role değiştiğinde tüm alt sayfalar (useEffect([role])) yeni rolle veriyi yeniden çeker.
   const [page, setPage] = useState('dashboard');
   const [role, setRole] = useState('rol_hastane_admin');
   const [health, setHealth] = useState(null);

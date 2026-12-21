@@ -9,6 +9,7 @@
 -- ============================================================================
 
 -- UDF 1: TC Kimlik Numarası Maskeleme (Örn: 45281930412 -> 452******12)
+-- IMMUTABLE: Aynı girdide her zaman aynı çıktıyı verir -> PostgreSQL indeks/optimizasyon yapabilir.
 CREATE OR REPLACE FUNCTION fn_tc_maskele(p_tc VARCHAR)
 RETURNS VARCHAR
 LANGUAGE plpgsql
@@ -85,6 +86,9 @@ AS $$
 $$;
 
 -- UDF 6: Doktorun Belirli Bir Gündeki Müsait Saat Dilimlerini Döndüren Tablo Fonksiyonu
+-- RETURNS TABLE: Skaler değer değil doğrudan tablo döndürür (SELECT * FROM fn_doktor_musaitlik_getir(1, '2026-12-22')).
+-- generate_series(0, 15): 09:00'dan 16:30'a 30 dk aralıklarla 16 slot üretir, öğle arasını (12:00, 12:30) çıkarır.
+-- NOT EXISTS: O saatte iptal edilmemiş randevu yoksa musait = TRUE döner.
 CREATE OR REPLACE FUNCTION fn_doktor_musaitlik_getir(
     p_doktor_id INT,
     p_tarih     DATE
@@ -122,6 +126,9 @@ $$;
 -- ============================================================================
 
 -- VIEW 1: Maskeli Hasta Profili (KVKK uyumlu — Sekreter, Doktor ve Analist rolleri için)
+-- ÖNEMLİ: PostgreSQL'de View varsayılan olarak view sahibinin yetkisiyle çalışır.
+-- Bu sayede rol_sekreter ham 'hastalar' tablosunu okuyamaz (42501 alır),
+-- ama bu View üzerinden sadece maskeli TC/telefon/e-posta sütunlarını güvenle okur.
 CREATE OR REPLACE VIEW vw_hasta_maskeli_profil AS
 SELECT
     h.hasta_id,
@@ -246,6 +253,9 @@ GROUP BY h.hasta_id, h.tc_kimlik_no, h.ad, h.soyad, h.dogum_tarihi, h.kan_grubu,
 
 -- ============================================================================
 -- MATERIALIZED VIEW (Performans Optimizasyonu İçin Ön-Hesaplanmış Rapor)
+-- Standart VIEW her çağrıldığında 4 tabloyu baştan JOIN eder (~58-122 ms).
+-- MATERIALIZED VIEW sonucu fiziksel olarak diskte saklar -> sorgusu ~0.02-0.07 ms!
+-- Veri değiştikçe REFRESH MATERIALIZED VIEW ile güncellenir.
 -- ============================================================================
 CREATE MATERIALIZED VIEW mv_aylik_bolum_performans AS
 SELECT

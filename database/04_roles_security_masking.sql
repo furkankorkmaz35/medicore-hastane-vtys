@@ -5,6 +5,8 @@
 -- ============================================================================
 
 -- 1. Rollerin idempotent oluşturulması (NOLOGIN rol mimarisi)
+-- NOLOGIN: Doğrudan giriş yapmazlar; backend bağlantı havuzu işlem başında
+-- SET LOCAL ROLE <rol_adi> diyerek bu rollerin yetkilerini geçici üstlenir.
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'rol_hastane_admin') THEN
@@ -83,6 +85,9 @@ GRANT SELECT ON vw_hasta_maskeli_profil, vw_bolum_doluluk_ve_gelir, vw_doktor_is
 
 -- ============================================================================
 -- ROW-LEVEL SECURITY (RLS) — Muayeneler tablosunda satır bazlı güvenlik
+-- Tablo izni (GRANT SELECT) tek başına tüm satırları açar; RLS ile satır bazlı
+-- filtre koyuyoruz: Admin her satırı görür, Doktor ise oturumda app.current_doktor_id
+-- tanımlıysa sadece kendi muayene kayıtlarını görebilir.
 -- ============================================================================
 ALTER TABLE muayeneler ENABLE ROW LEVEL SECURITY;
 

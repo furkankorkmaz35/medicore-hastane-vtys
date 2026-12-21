@@ -8,6 +8,8 @@ const { pool, formatPgError } = require('../db');
 
 const router = express.Router();
 
+// EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) çıktısından süre, taranan satır,
+// bellek bloğu (buffer hit) ve sorgu planı adımlarını (Seq Scan / Index Scan vb.) ayıklar.
 function extractPlanSummary(explainJson) {
   const root = explainJson[0];
   const plan = root.Plan;
@@ -87,7 +89,7 @@ router.post('/performance/benchmark', async (req, res) => {
 
     const results = [];
     for (const t of tests) {
-      // 1) İndeks kapalı (Sequential Scan simülasyonu)
+      // 1) İndeks kapalı (Sequential Scan simülasyonu — sadece bu transaction'da geçerli)
       await client.query('BEGIN');
       await client.query('SET LOCAL enable_indexscan = off');
       await client.query('SET LOCAL enable_indexonlyscan = off');
@@ -95,7 +97,7 @@ router.post('/performance/benchmark', async (req, res) => {
       const noIdxRes = await client.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${t.sql}`);
       await client.query('ROLLBACK');
 
-      // 2) İndeks aktif (Optimize sorgu planı)
+      // 2) İndeks aktif (PostgreSQL sorgu planlayıcısı en hızlı indeksi otomatik seçer)
       await client.query('BEGIN');
       const withIdxRes = await client.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${t.sql}`);
       await client.query('ROLLBACK');

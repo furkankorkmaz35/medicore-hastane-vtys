@@ -33,7 +33,9 @@ CREATE TABLE tahliller (
     CONSTRAINT chk_tahliller_json_obj CHECK (jsonb_typeof(sonuc_json) = 'object')
 );
 
+-- jsonb_path_ops: JSON içindeki anahtar/değer (@>) aramaları için optimize edilmiş GIN indeks sınıfı
 CREATE INDEX idx_tahliller_sonuc_gin ON tahliller USING GIN (sonuc_json jsonb_path_ops);
+-- Sadece kritik bulgulu tahlilleri hızlandıran Partial Index
 CREATE INDEX idx_tahliller_kritik ON tahliller (tahlil_tarihi DESC) WHERE kritik_bulgu = TRUE;
 
 -- ============================================================================
@@ -57,6 +59,8 @@ CREATE TABLE kullanicilar (
 
 -- ============================================================================
 -- UDF 7: pgcrypto ile Gerçek Parola Doğrulama Fonksiyonu
+-- crypt(p_parola, k.parola_hash): Kullanıcının girdiği düz parolayı, veritabanındaki
+-- bcrypt tuz (salt) değeriyle yeniden hashleyip birebir eşleşip eşleşmediğini kontrol eder.
 -- ============================================================================
 CREATE OR REPLACE FUNCTION fn_kullanici_dogrula(
     p_email  VARCHAR,

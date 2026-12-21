@@ -6,6 +6,8 @@
 const { Pool } = require('pg');
 require('dotenv').config();
 
+// Bağlantı havuzu (Connection Pool): Her HTTP isteğinde yeniden TCP bağlantısı
+// açmak yerine en fazla 15 hazır PostgreSQL bağlantısını paylaşarak hız kazandırır.
 const pool = new Pool({
   host: process.env.PGHOST || 'localhost',
   port: Number(process.env.PGPORT || 5432),
@@ -16,6 +18,7 @@ const pool = new Pool({
   idleTimeoutMillis: 30000,
 });
 
+// SQL Injection koruması: Yalnızca tanımlı 4 PostgreSQL rolüne geçişe izin verilir.
 const ALLOWED_ROLES = new Set([
   'rol_hastane_admin',
   'rol_doktor',
@@ -37,8 +40,10 @@ async function withRole(roleName, fn) {
   const safeRole = normalizeRole(roleName);
   const client = await pool.connect();
   try {
+    // 1. Transaction başlat — SET LOCAL ROLE sadece bu transaction süresince geçerlidir
     await client.query('BEGIN');
 
+    // 2. İstenen rol veritabanında tanımlıysa bağlantının aktif rolünü değiştir
     const roleCheck = await client.query(
       'SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname = $1) AS ok',
       [safeRole]
@@ -47,10 +52,12 @@ async function withRole(roleName, fn) {
       await client.query(`SET LOCAL ROLE ${safeRole}`);
     }
 
+    // 3. Asıl iş sorgusunu o rolün GRANT/REVOKE ve RLS yetkileri altında çalıştır
     const result = await fn(client, safeRole);
-    await client.query('COMMIT');
+    await client.query('COMMIT'); // Transaction bitince rol otomatik sıfırlanır
     return result;
   } catch (err) {
+    // Hata veya yetki reddi (42501) durumunda transaction'ı temizle
     try {
       await client.query('ROLLBACK');
     } catch (_) {

@@ -69,7 +69,13 @@ $$;
 
 -- ============================================================================
 -- SP 2: Muayene Tamamlama + Reçete Düzenleme + İlaç Stok Düşme + Faturalama
--- Tek bir atomik işlemde 5 tabloyu tutarlı biçimde günceller.
+-- Tek bir ATOMİK işlemde 5 tabloyu tutarlı biçimde günceller:
+--   1) randevular (durum -> TAMAMLANDI)
+--   2) muayeneler (tanı & doktor notu eklenir)
+--   3) receteler + recete_detaylari (ilaç seçildiyse reçete kesilir)
+--   4) ilaclar (stok düşülür; stok yetersizse EXCEPTION atılır ve TÜM işlem rollback olur!)
+--   5) faturalar (UDF ile sigorta indirimi hesaplanıp fatura kesilir)
+-- FOR UPDATE: İki doktor aynı anda son ilacı yazarsa yarış durumunu (race condition) engeller.
 -- ============================================================================
 CREATE OR REPLACE PROCEDURE sp_muayene_tamamla_ve_faturala(
     IN    p_randevu_id     INT,

@@ -9,7 +9,10 @@ const { withRole, normalizeRole, formatPgError } = require('../db');
 const router = express.Router();
 const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
 
-// Rol bazlı maskeli/maskesiz hasta listesi (Admin ham tabloyu, diğer roller maskeli view'ı okur)
+// Rol bazlı maskeli/maskesiz hasta listesi:
+// - rol_hastane_admin -> doğrudan 'hastalar' tablosunu (açık TC/telefon) okur.
+// - rol_doktor / rol_sekreter / rol_analist -> 'vw_hasta_maskeli_profil' görünümünü
+//   (maskeli TC: 100******00, maskeli telefon: 0532***4567) okur.
 router.get('/patients', async (req, res) => {
   const role = getRole(req);
   const search = String(req.query.search || '').trim();
@@ -93,7 +96,9 @@ router.get('/patients', async (req, res) => {
   }
 });
 
-// Canlı PostgreSQL RBAC & Maskeleme Güvenlik Probu
+// Canlı PostgreSQL RBAC & Maskeleme Güvenlik Probu:
+// 4 hassas SQL sorgusunu aktif rolle tek tek çalıştırır; PostgreSQL'in gerçekte
+// hangi sorguya izin verdiğini, hangisinde 42501 (permission denied) attığını döner.
 router.get('/security/probe', async (req, res) => {
   const role = getRole(req);
   const probes = [
