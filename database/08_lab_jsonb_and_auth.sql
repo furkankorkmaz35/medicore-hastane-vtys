@@ -118,7 +118,7 @@ BEGIN
         'UPDATE',
         p_ilac_id,
         SESSION_USER,
-        CURRENT_USER,
+        COALESCE(NULLIF(current_setting('role', true), 'none'), CURRENT_USER),
         format('%s stoğuna +%s eklendi (Yeni stok: %s) — %s', v_ilac_adi, p_eklenecek, p_yeni_stok, COALESCE(p_aciklama, '-'))
     );
 END;

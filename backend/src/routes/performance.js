@@ -80,6 +80,11 @@ router.post('/performance/benchmark', async (req, res) => {
 
   const client = await pool.connect();
   try {
+    // Soğuk önbellek (cold-cache) sapmasını önlemek için kısa shared_buffers ısındırması
+    await client.query('SELECT COUNT(*) FROM randevular');
+    await client.query('SELECT COUNT(*) FROM faturalar');
+    await client.query('SELECT COUNT(*) FROM hastalar');
+
     const results = [];
     for (const t of tests) {
       // 1) İndeks kapalı (Sequential Scan simülasyonu)

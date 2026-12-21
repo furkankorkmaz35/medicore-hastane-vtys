@@ -296,7 +296,14 @@ BEGIN
     END IF;
 
     INSERT INTO denetim_loglari (tablo_adi, islem_tipi, kayit_id, yapan_kullanici, aktif_rol, detay)
-    VALUES (TG_TABLE_NAME, TG_OP, v_kayit_id, SESSION_USER, CURRENT_USER, v_detay);
+    VALUES (
+        TG_TABLE_NAME,
+        TG_OP,
+        v_kayit_id,
+        SESSION_USER,
+        COALESCE(NULLIF(current_setting('role', true), 'none'), CURRENT_USER),
+        v_detay
+    );
 
     RETURN COALESCE(NEW, OLD);
 END;

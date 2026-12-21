@@ -325,7 +325,8 @@ tr:hover td { background: #f8fafc; }
 .bench-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-top: 8px; }
 
 .probe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px; }
-.probe-card { border-radius: 12px; padding: 15px; border: 1px solid var(--border); background: #fff; }
+.probe-card { border-radius: 12px; padding: 15px; border: 1px solid var(--border); background: #fff; overflow: hidden; min-width: 0; }
+.probe-card code { overflow-wrap: anywhere; word-break: break-word; display: inline-block; max-width: 100%; }
 .probe-card.allowed { border-left: 4px solid var(--success); }
 .probe-card.denied  { border-left: 4px solid var(--danger); background: #fff7f7; }
 .probe-sql {
