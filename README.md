@@ -78,6 +78,15 @@ npm.cmd run dev
 # Uygulama: http://localhost:5173
 ```
 
+### Alternatif: Docker ile Tek Komutta Kurulum
+Yukarıdaki 3 adım yerine PostgreSQL 18, backend ve ön yüz birlikte başlatılabilir:
+```powershell
+docker compose up -d --build
+# Uygulama: http://localhost:5173 | API: http://localhost:4000/api/health
+# PostgreSQL dış portu 5433'tür (yerel 5432 ile çakışmaması için)
+```
+Veritabanı şifresi `PGPASSWORD` ortam değişkeninden alınır; verilmezse `docker-compose.yml` içindeki varsayılan kullanılır. SQL dosyaları yalnızca ilk açılışta (boş volume) çalışır.
+
 ---
 
 ## Klasör Yapısı
@@ -92,12 +101,15 @@ medicore-hastane-vtys/
 │   ├── 05_seed_realistic_data.sql      # [Furkan] 10.000 hasta + 51.600+ randevu seed verisi
 │   ├── 06_indexes_and_performance.sql  # [Ahmet Alperen] 5 indeks stratejisi
 │   ├── 07_benchmark_queries.sql        # [Ahmet Alperen] EXPLAIN ANALYZE kıyaslamaları
+│   ├── 08_lab_jsonb_and_auth.sql       # JSONB tahlil modülü & pgcrypto giriş
 │   └── setup_db.ps1                    # [Furkan] Otomatik kurulum scripti
 ├── backend/                            # Node.js + Express + pg REST API
 ├── frontend/                           # [Oğuz Han] React + Vite Web Ön Yüzü
 ├── docs/
 │   ├── ER_ve_Normalizasyon_Raporu.md   # [Furkan] ER diyagramı & 1NF-3NF analizi
 │   ├── Gorev_Dagilimi.md               # [Furkan] Ekip görev dağılımı & Trello planı
+│   ├── MediCore_Sunum_MCBU.pptx        # MCBÜ HFTTF sunum slaytları
 │   └── Sunum_Icerigi_MCBU.md           # [Oğuz Han] MCBÜ HFTTF sunum içeriği
+├── docker-compose.yml                  # [Oğuz Han] PostgreSQL + Backend + Ön Yüz
 └── README.md
 ```
