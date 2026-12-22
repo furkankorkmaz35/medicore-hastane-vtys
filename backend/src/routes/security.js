@@ -6,6 +6,7 @@
 
 const express = require('express');
 const { withRole, normalizeRole, formatPgError } = require('../db');
+const { parseLimit } = require('../utils/validators');
 
 const router = express.Router();
 const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
@@ -17,7 +18,10 @@ const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.rol
 router.get('/patients', async (req, res) => {
   const role = getRole(req);
   const search = String(req.query.search || '').trim();
-  const limit = Math.min(Number(req.query.limit || 25), 100);
+  const limit = parseLimit(req.query.limit, 25, 100);
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
+  }
 
   try {
     const data = await withRole(role, async (client, activeRole) => {

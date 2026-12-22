@@ -43,6 +43,18 @@ app.get('/', (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`MediCore API çalışıyor: http://localhost:${PORT}`);
+// Bozuk JSON gövdesi gönderildiğinde 500 stack trace yerine temiz HTTP 400 dön
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Geçersiz JSON gövdesi.' });
+  }
+  next(err);
 });
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`MediCore API çalışıyor: http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

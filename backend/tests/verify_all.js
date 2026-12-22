@@ -169,6 +169,116 @@ async function main() {
     assert(r.rows[0].c > 100, 'JSONB hemogram kaydı bulunamadı');
   });
 
+  // 9. Sınır Testi: İptal edilen slotun yeniden alınabilmesi (Partial Unique Index)
+  await test('Edge-case: İptal edilen randevu slotu aynı doktor-saatte yeniden alınabilir', async () => {
+    const id1 = await withRole('rol_sekreter', async (c) => {
+      const r = await c.query(
+        "CALL sp_randevu_olustur(1, 1, DATE '2027-03-20', TIME '15:00:00', 'Slot iptal testi', NULL)"
+      );
+      return r.rows[0].p_randevu_id;
+    });
+    await withRole('rol_sekreter', async (c) => {
+      await c.query('CALL sp_randevu_iptal_et($1::INT, $2::TEXT)', [id1, 'Slot boşaltma testi']);
+    });
+    const id2 = await withRole('rol_sekreter', async (c) => {
+      const r = await c.query(
+        "CALL sp_randevu_olustur(2, 1, DATE '2027-03-20', TIME '15:00:00', 'Yeniden alım testi', NULL)"
+      );
+      return r.rows[0].p_randevu_id;
+    });
+    assert(id2 > id1, 'İptal sonrası aynı slot yeniden alınamadı');
+    await pool.query('DELETE FROM randevular WHERE randevu_id IN ($1, $2)', [id1, id2]);
+  });
+
+  // 10. Sınır Testi: Yetersiz ilaç stoğunda SP atomik rollback kontrolü
+  await test('Edge-case: Yetersiz ilaç stoğunda sp_muayene_tamamla_ve_faturala tam rollback yapar', async () => {
+    const lowMed = await pool.query('SELECT ilac_id, stok_miktari FROM ilaclar ORDER BY stok_miktari ASC LIMIT 1');
+    const ilacId = lowMed.rows[0].ilac_id;
+    const tooMany = lowMed.rows[0].stok_miktari + 100;
+
+    const rId = await withRole('rol_sekreter', async (c) => {
+      const r = await c.query(
+        "CALL sp_randevu_olustur(3, 1, DATE '2027-03-21', TIME '15:30:00', 'Rollback testi', NULL)"
+      );
+      return r.rows[0].p_randevu_id;
+    });
+
+    let errCode = null;
+    try {
+      await withRole('rol_doktor', async (c) => {
+        await c.query(
+          "CALL sp_muayene_tamamla_ve_faturala($1::INT, 'J06.9', 'Rollback', NULL, $2::INT, '2x1', 5::SMALLINT, $3::SMALLINT, NULL, NULL)",
+          [rId, ilacId, tooMany]
+        );
+      });
+    } catch (e) {
+      errCode = e.code;
+    }
+    assert.strictEqual(errCode, 'P0001', `Beklenen yetersiz stok kodu P0001, gelen: ${errCode}`);
+
+    const afterState = await pool.query(
+      'SELECT durum, (SELECT COUNT(*)::INT FROM muayeneler WHERE randevu_id = $1) AS m_cnt, (SELECT COUNT(*)::INT FROM faturalar WHERE randevu_id = $1) AS f_cnt FROM randevular WHERE randevu_id = $1',
+      [rId]
+    );
+    assert.strictEqual(afterState.rows[0].durum, 'PLANLANDI', 'Rollback sonrası durum PLANLANDI kalmalıydı');
+    assert.strictEqual(afterState.rows[0].m_cnt, 0, 'Rollback sonrası yetim muayene oluşmamalıydı');
+    assert.strictEqual(afterState.rows[0].f_cnt, 0, 'Rollback sonrası yetim fatura oluşmamalıydı');
+
+    await pool.query('DELETE FROM randevular WHERE randevu_id = $1', [rId]);
+  });
+
+  // 11. Sınır Testi: Tamamlanmış randevunun iptali engellenmeli
+  await test('Edge-case: sp_randevu_iptal_et TAMAMLANDI durumundaki randevuyu iptal edemez (P0001)', async () => {
+    const comp = await pool.query("SELECT randevu_id FROM randevular WHERE durum = 'TAMAMLANDI' LIMIT 1");
+    let errCode = null;
+    try {
+      await withRole('rol_sekreter', async (c) => {
+        await c.query('CALL sp_randevu_iptal_et($1::INT, $2::TEXT)', [comp.rows[0].randevu_id, 'Geçersiz iptal']);
+      });
+    } catch (e) {
+      errCode = e.code;
+    }
+    assert.strictEqual(errCode, 'P0001', `Beklenen P0001, gelen: ${errCode}`);
+  });
+
+  // 12. Sınır Testi: RLS satır bazlı izolasyon (app.current_doktor_id = 1)
+  await test('Edge-case: muayeneler RLS politikası doktoru yalnızca kendi muayeneleriyle sınırlar', async () => {
+    const otherDoctorCount = await withRole('rol_doktor', async (c) => {
+      await c.query("SELECT set_config('app.current_doktor_id', '1', true)");
+      const r = await c.query(`
+        SELECT COUNT(*)::INT AS foreign_rows
+        FROM muayeneler m
+        JOIN randevular r ON r.randevu_id = m.randevu_id
+        WHERE r.doktor_id <> 1
+      `);
+      return r.rows[0].foreign_rows;
+    });
+    assert.strictEqual(otherDoctorCount, 0, `RLS ihlali: başka doktora ait ${otherDoctorCount} satır görüldü`);
+  });
+
+  // 13. Sınır Testi: sp_ilac_stok_ekle 0/negatif miktar (22023) ve sekreter yetki reddi (42501)
+  await test('Edge-case: sp_ilac_stok_ekle 0/negatif miktarı (22023) ve sekreter erişimini (42501) reddeder', async () => {
+    let zeroCode = null;
+    try {
+      await withRole('rol_hastane_admin', async (c) => {
+        await c.query("CALL sp_ilac_stok_ekle(1, 0, 'Sıfır test', NULL)");
+      });
+    } catch (e) {
+      zeroCode = e.code;
+    }
+    assert.strictEqual(zeroCode, '22023', `Beklenen 22023, gelen: ${zeroCode}`);
+
+    let rbacCode = null;
+    try {
+      await withRole('rol_sekreter', async (c) => {
+        await c.query("CALL sp_ilac_stok_ekle(1, 10, 'Yetkisiz test', NULL)");
+      });
+    } catch (e) {
+      rbacCode = e.code;
+    }
+    assert.strictEqual(rbacCode, '42501', `Beklenen 42501, gelen: ${rbacCode}`);
+  });
+
   console.log(`\nSonuç: ${passed} başarılı, ${failed} başarısız.\n`);
   await pool.end();
   process.exit(failed > 0 ? 1 : 0);

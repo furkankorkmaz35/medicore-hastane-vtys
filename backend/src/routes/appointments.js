@@ -6,38 +6,36 @@
 
 const express = require('express');
 const { withRole, normalizeRole, formatPgError } = require('../db');
+const {
+  parseLimit,
+  parsePositiveInt,
+  isValidDateStr,
+  safeRoleQuery,
+} = require('../utils/validators');
 
 const router = express.Router();
 const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
 
-// 1. Meta (View tabanlı — her rol yetkili olduğu kadarını görür)
+// 1. Meta (View tabanlı — SAVEPOINT ile bir yetkisiz sorgu diğerlerini iptal etmez)
 router.get('/meta', async (req, res) => {
   const role = getRole(req);
   try {
     const data = await withRole(role, async (client) => {
-      let bolumler = [];
-      let doktorlar = [];
-      let ilaclar = [];
-
-      try {
-        bolumler = (
-          await client.query('SELECT bolum_id, bolum_adi, kat_no FROM vw_bolum_doluluk_ve_gelir ORDER BY bolum_id')
-        ).rows;
-      } catch (_) {}
-
-      try {
-        doktorlar = (
-          await client.query('SELECT doktor_id, doktor_ad_soyad, bolum_adi, muayene_ucreti FROM vw_doktor_is_yuku ORDER BY doktor_id')
-        ).rows;
-      } catch (_) {}
-
-      try {
-        ilaclar = (
-          await client.query(
-            'SELECT ilac_id, ilac_adi, etken_madde, birim_fiyat, stok_miktari, kritik_esik FROM ilaclar ORDER BY ilac_adi'
-          )
-        ).rows;
-      } catch (_) {}
+      const bolumler = await safeRoleQuery(
+        client,
+        'sp_meta_bolumler',
+        'SELECT bolum_id, bolum_adi, kat_no FROM vw_bolum_doluluk_ve_gelir ORDER BY bolum_id'
+      );
+      const doktorlar = await safeRoleQuery(
+        client,
+        'sp_meta_doktorlar',
+        'SELECT doktor_id, doktor_ad_soyad, bolum_adi, muayene_ucreti FROM vw_doktor_is_yuku ORDER BY doktor_id'
+      );
+      const ilaclar = await safeRoleQuery(
+        client,
+        'sp_meta_ilaclar',
+        'SELECT ilac_id, ilac_adi, etken_madde, birim_fiyat, stok_miktari, kritik_esik FROM ilaclar ORDER BY ilac_adi'
+      );
 
       return { role, bolumler, doktorlar, ilaclar };
     });
@@ -47,44 +45,42 @@ router.get('/meta', async (req, res) => {
   }
 });
 
-// 2. Dashboard (View & Materialized View Raporları)
+// 2. Dashboard (View & Materialized View Raporları — SAVEPOINT korumalı)
 router.get('/dashboard', async (req, res) => {
   const role = getRole(req);
   try {
     const data = await withRole(role, async (client) => {
-      let bolumler = [];
-      let doktorlar = [];
-      let kritikIlaclar = [];
-      let aylikTrend = [];
-
-      try {
-        bolumler = (await client.query('SELECT * FROM vw_bolum_doluluk_ve_gelir ORDER BY brut_gelir DESC')).rows;
-      } catch (_) {}
-
-      try {
-        doktorlar = (await client.query('SELECT * FROM vw_doktor_is_yuku ORDER BY tamamlanan_muayene DESC LIMIT 8')).rows;
-      } catch (_) {}
-
-      try {
-        kritikIlaclar = (await client.query('SELECT * FROM vw_kritik_ilac_stogu')).rows;
-      } catch (_) {}
-
-      try {
-        aylikTrend = (
-          await client.query(`
-            SELECT
-              to_char(ay, 'YYYY-MM') AS ay,
-              SUM(randevu_sayisi)::INT AS randevu_sayisi,
-              SUM(tamamlanan_sayisi)::INT AS tamamlanan_sayisi,
-              SUM(toplam_ciro)::NUMERIC(12,2) AS toplam_ciro,
-              SUM(net_tahsilat)::NUMERIC(12,2) AS net_tahsilat
-            FROM mv_aylik_bolum_performans
-            GROUP BY ay
-            ORDER BY ay DESC
-            LIMIT 8
-          `)
-        ).rows.reverse();
-      } catch (_) {}
+      const bolumler = await safeRoleQuery(
+        client,
+        'sp_dash_bolumler',
+        'SELECT * FROM vw_bolum_doluluk_ve_gelir ORDER BY brut_gelir DESC'
+      );
+      const doktorlar = await safeRoleQuery(
+        client,
+        'sp_dash_doktorlar',
+        'SELECT * FROM vw_doktor_is_yuku ORDER BY tamamlanan_muayene DESC LIMIT 8'
+      );
+      const kritikIlaclar = await safeRoleQuery(
+        client,
+        'sp_dash_ilaclar',
+        'SELECT * FROM vw_kritik_ilac_stogu'
+      );
+      const aylikTrend = (
+        await safeRoleQuery(
+          client,
+          'sp_dash_mv',
+          `SELECT
+             to_char(ay, 'YYYY-MM') AS ay,
+             SUM(randevu_sayisi)::INT AS randevu_sayisi,
+             SUM(tamamlanan_sayisi)::INT AS tamamlanan_sayisi,
+             SUM(toplam_ciro)::NUMERIC(12,2) AS toplam_ciro,
+             SUM(net_tahsilat)::NUMERIC(12,2) AS net_tahsilat
+           FROM mv_aylik_bolum_performans
+           GROUP BY ay
+           ORDER BY ay DESC
+           LIMIT 8`
+        )
+      ).reverse();
 
       return { role, bolumler, doktorlar, kritikIlaclar, aylikTrend };
     });
@@ -97,7 +93,10 @@ router.get('/dashboard', async (req, res) => {
 // 3. Aktif Randevular (vw_aktif_randevular)
 router.get('/appointments', async (req, res) => {
   const role = getRole(req);
-  const limit = Math.min(Number(req.query.limit || 40), 100);
+  const limit = parseLimit(req.query.limit, 40, 100);
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
+  }
   try {
     const rows = await withRole(role, async (client) => {
       const r = await client.query(
@@ -115,10 +114,13 @@ router.get('/appointments', async (req, res) => {
 // 4. UDF: fn_doktor_musaitlik_getir
 router.get('/appointments/availability', async (req, res) => {
   const role = getRole(req);
-  const doktorId = Number(req.query.doktor_id);
+  const doktorId = parsePositiveInt(req.query.doktor_id);
   const tarih = String(req.query.tarih || new Date().toISOString().slice(0, 10));
   if (!doktorId) {
-    return res.status(400).json({ error: 'doktor_id parametresi zorunludur.' });
+    return res.status(400).json({ error: 'doktor_id pozitif bir tam sayı olmalıdır.' });
+  }
+  if (!isValidDateStr(tarih)) {
+    return res.status(400).json({ error: 'tarih parametresi YYYY-MM-DD formatında geçerli bir tarih olmalıdır.' });
   }
   try {
     const slots = await withRole(role, async (client) => {
@@ -137,12 +139,19 @@ router.get('/appointments/availability', async (req, res) => {
 // 5. SP 1: sp_randevu_olustur
 router.post('/appointments', async (req, res) => {
   const role = getRole(req);
-  const { hasta_id, doktor_id, randevu_tarihi, randevu_saati, sikayet } = req.body;
+  const { hasta_id, doktor_id, randevu_tarihi, randevu_saati, sikayet } = req.body || {};
+  const hastaId = parsePositiveInt(hasta_id);
+  const doktorId = parsePositiveInt(doktor_id);
+  if (!hastaId || !doktorId || !isValidDateStr(String(randevu_tarihi || '')) || !randevu_saati) {
+    return res.status(400).json({
+      error: 'hasta_id, doktor_id (pozitif tam sayı), randevu_tarihi (YYYY-MM-DD) ve randevu_saati zorunludur.',
+    });
+  }
   try {
     const out = await withRole(role, async (client) => {
       const r = await client.query(
         'CALL sp_randevu_olustur($1::INT, $2::INT, $3::DATE, $4::TIME, $5::TEXT, NULL)',
-        [hasta_id, doktor_id, randevu_tarihi, randevu_saati, sikayet || null]
+        [hastaId, doktorId, randevu_tarihi, randevu_saati, sikayet || null]
       );
       return r.rows[0];
     });
@@ -159,8 +168,23 @@ router.post('/appointments', async (req, res) => {
 // 6. SP 2: sp_muayene_tamamla_ve_faturala
 router.post('/appointments/:id/complete', async (req, res) => {
   const role = getRole(req);
-  const randevuId = Number(req.params.id);
-  const { tani_kodu, tani_aciklama, doktor_notu, ilac_id, dozaj, sure_gun, adet } = req.body;
+  const randevuId = parsePositiveInt(req.params.id);
+  if (!randevuId) {
+    return res.status(400).json({ error: 'Geçersiz randevu ID.' });
+  }
+  const { tani_kodu, tani_aciklama, doktor_notu, ilac_id, dozaj, sure_gun, adet } = req.body || {};
+  const ilacId = ilac_id !== undefined && ilac_id !== null && ilac_id !== '' ? parsePositiveInt(ilac_id) : null;
+  if (ilac_id !== undefined && ilac_id !== null && ilac_id !== '' && !ilacId) {
+    return res.status(400).json({ error: 'ilac_id pozitif bir tam sayı olmalıdır.' });
+  }
+  const adetVal = adet !== undefined && adet !== null && adet !== '' ? parsePositiveInt(adet) : 1;
+  if (!adetVal) {
+    return res.status(400).json({ error: 'adet pozitif bir tam sayı olmalıdır.' });
+  }
+  const sureVal = sure_gun !== undefined && sure_gun !== null && sure_gun !== '' ? parsePositiveInt(sure_gun) : 7;
+  if (!sureVal) {
+    return res.status(400).json({ error: 'sure_gun pozitif bir tam sayı olmalıdır.' });
+  }
   try {
     const out = await withRole(role, async (client) => {
       const r = await client.query(
@@ -174,10 +198,10 @@ router.post('/appointments/:id/complete', async (req, res) => {
           tani_kodu || 'Z00.0',
           tani_aciklama || 'Genel tıbbi muayene',
           doktor_notu || null,
-          ilac_id ? Number(ilac_id) : null,
+          ilacId,
           dozaj || 'Günde 2x1 tok karnına',
-          sure_gun ? Number(sure_gun) : 7,
-          adet ? Number(adet) : 1,
+          sureVal,
+          adetVal,
         ]
       );
       return r.rows[0];
@@ -196,7 +220,10 @@ router.post('/appointments/:id/complete', async (req, res) => {
 // 7. SP 3: sp_randevu_iptal_et
 router.post('/appointments/:id/cancel', async (req, res) => {
   const role = getRole(req);
-  const randevuId = Number(req.params.id);
+  const randevuId = parsePositiveInt(req.params.id);
+  if (!randevuId) {
+    return res.status(400).json({ error: 'Geçersiz randevu ID.' });
+  }
   const { iptal_nedeni } = req.body || {};
   try {
     await withRole(role, async (client) => {
@@ -234,7 +261,10 @@ router.get('/invoices', async (req, res) => {
 
 router.patch('/invoices/:id/pay', async (req, res) => {
   const role = getRole(req);
-  const faturaId = Number(req.params.id);
+  const faturaId = parsePositiveInt(req.params.id);
+  if (!faturaId) {
+    return res.status(400).json({ error: 'Geçersiz fatura ID.' });
+  }
   try {
     const updated = await withRole(role, async (client) => {
       const r = await client.query(

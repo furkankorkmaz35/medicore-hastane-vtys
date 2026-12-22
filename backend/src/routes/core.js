@@ -5,6 +5,7 @@
 
 const express = require('express');
 const { pool, withRole, normalizeRole, formatPgError } = require('../db');
+const { parseLimit, parsePositiveInt } = require('../utils/validators');
 
 const router = express.Router();
 const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
@@ -55,7 +56,13 @@ router.get('/departments', async (req, res) => {
 // 3. Doktorlar
 router.get('/doctors', async (req, res) => {
   const role = getRole(req);
-  const bolumId = req.query.bolum_id ? Number(req.query.bolum_id) : null;
+  let bolumId = null;
+  if (req.query.bolum_id !== undefined && String(req.query.bolum_id).trim() !== '') {
+    bolumId = parsePositiveInt(req.query.bolum_id);
+    if (!bolumId) {
+      return res.status(400).json({ error: 'bolum_id pozitif bir tam sayı olmalıdır.' });
+    }
+  }
   try {
     const rows = await withRole(role, async (client) => {
       const params = [];
@@ -104,7 +111,10 @@ router.get('/medications', async (req, res) => {
 router.get('/patients', async (req, res) => {
   const role = getRole(req);
   const search = String(req.query.search || '').trim();
-  const limit = Math.min(Number(req.query.limit || 25), 100);
+  const limit = parseLimit(req.query.limit, 25, 100);
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
+  }
   try {
     const rows = await withRole(role, async (client) => {
       const params = [];
@@ -145,7 +155,7 @@ router.post('/patients', async (req, res) => {
     email,
     adres,
     sigorta_turu,
-  } = req.body;
+  } = req.body || {};
 
   try {
     const created = await withRole(role, async (client) => {
@@ -171,7 +181,12 @@ router.post('/patients', async (req, res) => {
     });
     res.status(201).json({ message: 'Hasta kaydı oluşturuldu.', patient: created });
   } catch (err) {
-    const status = err.code === '42501' ? 403 : err.code?.startsWith('23') ? 400 : 500;
+    const status =
+      err.code === '42501'
+        ? 403
+        : err.code?.startsWith('22') || err.code?.startsWith('23')
+        ? 400
+        : 500;
     res.status(status).json(formatPgError(err));
   }
 });
@@ -179,7 +194,10 @@ router.post('/patients', async (req, res) => {
 // 7. Denetim Kayıtları (Audit Trail — Trigger ile otomatik dolar)
 router.get('/audit-logs', async (req, res) => {
   const role = getRole(req);
-  const limit = Math.min(Number(req.query.limit || 25), 100);
+  const limit = parseLimit(req.query.limit, 25, 100);
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
+  }
   try {
     const rows = await withRole(role, async (client) => {
       const r = await client.query(

@@ -10,6 +10,7 @@
 
 const express = require('express');
 const { pool, withRole, normalizeRole, formatPgError } = require('../db');
+const { parseLimit, parsePositiveInt } = require('../utils/validators');
 
 const router = express.Router();
 const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
@@ -115,7 +116,10 @@ router.get('/labs', async (req, res) => {
   const role = getRole(req);
   const onlyCritical = req.query.critical === 'true';
   const jsonKey = String(req.query.key || '').trim();
-  const limit = Math.min(Number(req.query.limit || 25), 100);
+  const limit = parseLimit(req.query.limit, 25, 100);
+  if (limit === null) {
+    return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
+  }
 
   try {
     const rows = await withRole(role, async (client) => {
@@ -145,14 +149,28 @@ router.get('/labs', async (req, res) => {
 router.post('/labs', async (req, res) => {
   const role = getRole(req);
   const { randevu_id, tahlil_turu, sonuc_json, kritik_bulgu } = req.body || {};
+  const randevuId = parsePositiveInt(randevu_id);
+  if (!randevuId || !tahlil_turu || String(tahlil_turu).trim() === '') {
+    return res.status(400).json({ error: 'randevu_id (pozitif tam sayı) ve tahlil_turu zorunludur.' });
+  }
+
+  let parsedJson;
   try {
-    const parsedJson = typeof sonuc_json === 'string' ? JSON.parse(sonuc_json) : sonuc_json;
+    parsedJson = typeof sonuc_json === 'string' ? JSON.parse(sonuc_json) : sonuc_json;
+  } catch (_) {
+    return res.status(400).json({ error: 'sonuc_json geçerli bir JSON metni olmalıdır.' });
+  }
+  if (!parsedJson || typeof parsedJson !== 'object' || Array.isArray(parsedJson)) {
+    return res.status(400).json({ error: 'sonuc_json bir JSON nesnesi ({ ... }) olmalıdır.' });
+  }
+
+  try {
     const created = await withRole(role, async (client) => {
       const r = await client.query(
         `INSERT INTO tahliller (randevu_id, tahlil_turu, sonuc_json, kritik_bulgu)
          VALUES ($1, $2, $3::jsonb, $4)
          RETURNING tahlil_id, randevu_id, tahlil_turu, sonuc_json, kritik_bulgu, tahlil_tarihi`,
-        [Number(randevu_id), tahlil_turu, JSON.stringify(parsedJson), Boolean(kritik_bulgu)]
+        [randevuId, String(tahlil_turu).trim(), JSON.stringify(parsedJson), Boolean(kritik_bulgu)]
       );
       return r.rows[0];
     });
@@ -166,8 +184,15 @@ router.post('/labs', async (req, res) => {
 // 4. SP 4: sp_ilac_stok_ekle (Yalnızca Admin yetkili)
 router.post('/medications/:id/restock', async (req, res) => {
   const role = getRole(req);
-  const ilacId = Number(req.params.id);
-  const miktar = Number(req.body?.miktar || 50);
+  const ilacId = parsePositiveInt(req.params.id);
+  if (!ilacId) {
+    return res.status(400).json({ error: 'Geçersiz ilaç ID.' });
+  }
+  const rawMiktar = req.body?.miktar;
+  const miktar = rawMiktar === undefined ? 50 : parsePositiveInt(rawMiktar);
+  if (!miktar) {
+    return res.status(400).json({ error: 'miktar pozitif bir tam sayı olmalıdır.' });
+  }
   const aciklama = String(req.body?.aciklama || 'Panelden hızlı stok ikmali');
 
   try {

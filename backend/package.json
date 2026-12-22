@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node tests/verify_all.js"
+    "test": "node tests/verify_all.js && node tests/api_edge_cases.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
