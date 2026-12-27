@@ -5,9 +5,9 @@
 
 ---
 
-## 1. Varlık-İlişki (ER) Diyagramı (10 Varlık)
+## 1. Varlık-İlişki (ER) Diyagramı (12 Varlık)
 
-Sistemde yönergede istenen minimum 6 varlığın üzerinde olacak şekilde **10 ilişkisel varlık** tasarlanmıştır (`denetim_loglari` trigger tabanlı audit tablosudur):
+Sistemde yönergede istenen minimum 6 varlığın üzerinde olacak şekilde **12 ilişkisel varlık** tasarlanmıştır (`denetim_loglari` trigger tabanlı audit tablosudur):
 
 ```mermaid
 erDiagram
@@ -20,6 +20,37 @@ erDiagram
     receteler ||--o{ recete_detaylari : "icerir"
     ilaclar ||--o{ recete_detaylari : "yazilir"
 
+    randevular ||--o{ tahliller : "icerir"
+    doktorlar |o--o{ kullanicilar : "hesapla_eslesir"
+
+    tahliller {
+        int tahlil_id PK
+        int randevu_id FK
+        varchar tahlil_turu
+        jsonb sonuc_json
+        boolean kritik_bulgu
+        timestamp tahlil_tarihi
+    }
+    kullanicilar {
+        int kullanici_id PK
+        varchar ad_soyad
+        varchar email UK
+        text parola_hash
+        varchar pg_rolu
+        int doktor_id FK
+        boolean aktif
+        timestamp olusturma_tarihi
+    }
+    denetim_loglari {
+        bigint log_id PK
+        varchar tablo_adi
+        varchar islem_tipi
+        int kayit_id
+        varchar yapan_kullanici
+        varchar aktif_rol
+        timestamp islem_zamani
+        text detay
+    }
     bolumler {
         int bolum_id PK
         varchar bolum_adi UK
