@@ -298,6 +298,59 @@ async function main() {
     }
   });
 
+  // 15. Yeni Kullanıcı Kaydı (POST /api/auth/register + GET /api/auth/me + Login)
+  await test('Kayıt & Oturum: POST /api/auth/register admin engeller (403), yeni hesabı DB ye kaydeder, çifte e-posta 409 döner', async () => {
+    const testEmail = `test_kayit_${Date.now()}@medicore.com`;
+
+    // Admin olarak kayıt engellenmeli
+    const rAdmin = await req('/api/auth/register', {
+      method: 'POST',
+      role: null,
+      body: { ad_soyad: 'Sahte Admin', email: testEmail, password: 'password123', pg_rolu: 'rol_hastane_admin' },
+    });
+    assert.strictEqual(rAdmin.status, 403, `Admin kaydı 403 dönmeli, gelen: ${rAdmin.status}`);
+
+    // Geçerli kayıt (kullanicilar tablosuna bcrypt ile yazılır)
+    const rCreate = await req('/api/auth/register', {
+      method: 'POST',
+      role: null,
+      body: { ad_soyad: 'Test Kullanici', email: testEmail, password: 'password123', pg_rolu: 'rol_sekreter' },
+    });
+    assert.strictEqual(rCreate.status, 201, `Beklenen 201, gelen: ${rCreate.status} (${JSON.stringify(rCreate.data)})`);
+    assert.strictEqual(rCreate.data.user.email, testEmail);
+    assert.strictEqual(rCreate.data.user.pg_rolu, 'rol_sekreter');
+    assert(typeof rCreate.data.token === 'string' && rCreate.data.token.includes('.'));
+
+    try {
+      // Aynı e-posta ile ikinci kayıt 409 dönmeli
+      const rDup = await req('/api/auth/register', {
+        method: 'POST',
+        role: null,
+        body: { ad_soyad: 'Test Kullanici 2', email: testEmail, password: 'password123', pg_rolu: 'rol_sekreter' },
+      });
+      assert.strictEqual(rDup.status, 409, `Çifte e-posta 409 dönmeli, gelen: ${rDup.status}`);
+
+      // /api/auth/me token doğrulaması
+      const rMe = await req('/api/auth/me', {
+        role: null,
+        headers: { Authorization: `Bearer ${rCreate.data.token}` },
+      });
+      assert.strictEqual(rMe.status, 200);
+      assert.strictEqual(rMe.data.user.email, testEmail);
+
+      // Yeni hesapla /api/auth/login doğrulaması
+      const rLogin = await req('/api/auth/login', {
+        method: 'POST',
+        role: null,
+        body: { email: testEmail, password: 'password123' },
+      });
+      assert.strictEqual(rLogin.status, 200);
+      assert.strictEqual(rLogin.data.user.pg_rolu, 'rol_sekreter');
+    } finally {
+      await pool.query('DELETE FROM kullanicilar WHERE email = $1', [testEmail]);
+    }
+  });
+
   console.log(`\nAPI Sınır Testi Sonuç: ${passed} başarılı, ${failed} başarısız.\n`);
   await new Promise((resolve) => server.close(resolve));
   await pool.end();

@@ -1,5 +1,5 @@
 // ============================================================================
-// MediCore Frontend — Ana Uygulama Kabuğu (6 Ekran + Rol Seçici + pgcrypto Giriş)
+// MediCore Frontend — Ana Uygulama Kabuğu (Auth Gate + 6 Ekran + RBAC)
 // Sorumlu: Oğuz Han Uyar (@theOguz16 - 242802016) | Issue #9
 // ============================================================================
 import React, { useEffect, useState } from 'react';
@@ -9,19 +9,21 @@ import {
   Database,
   Eye,
   Gauge,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Shield,
   Users,
 } from 'lucide-react';
 import { apiRequest, setAuthToken } from './api';
+import AuthScreen from './components/AuthScreen';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import PatientsSecurityPage from './pages/PatientsSecurityPage';
 import ViewsAuditPage from './pages/ViewsAuditPage';
 import PerformancePage from './pages/PerformancePage';
 import ArchitectureLabsPage from './pages/ArchitectureLabsPage';
+
+const TOKEN_STORAGE_KEY = 'medicore_auth_token';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'Genel Bakış', desc: 'KPI, Bölüm Gelirleri (CSV), Materialized View ve Stok İkmali', icon: LayoutDashboard },
@@ -39,54 +41,96 @@ const ROLES = [
   { id: 'rol_analist', label: 'Analist (Salt Okunur Raporlar)' },
 ];
 
-const DEMO_ACCOUNTS = [
-  { email: 'admin@medicore.com', label: 'Admin' },
-  { email: 'doktor@medicore.com', label: 'Doktor' },
-  { email: 'sekreter@medicore.com', label: 'Sekreter' },
-  { email: 'analist@medicore.com', label: 'Analist' },
-];
-
 export default function App() {
-  // page: sol menüden seçilen aktif ekran | role: üst menüden seçilen PostgreSQL RBAC rolü
-  // role değiştiğinde tüm alt sayfalar (useEffect([role])) yeni rolle veriyi yeniden çeker.
   const [page, setPage] = useState('dashboard');
-  const [role, setRole] = useState('rol_hastane_admin');
+  const [role, setRole] = useState('rol_analist');
   const [health, setHealth] = useState(null);
   const [healthErr, setHealthErr] = useState('');
 
   const [authUser, setAuthUser] = useState(null);
-  const [showLogin, setShowLogin] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('admin@medicore.com');
-  const [loginPassword, setLoginPassword] = useState('medicore123');
-  const [loginErr, setLoginErr] = useState('');
+  const [sessionToken, setSessionToken] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
+
+  // Açılışta mevcut oturum token'ını doğrula; yoksa Giriş Yap / Kayıt Ol ekranı açılır
+  useEffect(() => {
+    const saved = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!saved) {
+      setAuthChecking(false);
+      return;
+    }
+    setAuthToken(saved);
+    apiRequest('/auth/me')
+      .then((res) => {
+        setSessionToken(saved);
+        setAuthUser(res.user);
+        setRole(res.user.pg_rolu);
+      })
+      .catch(() => {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        setAuthToken(null);
+        setSessionToken(null);
+        setAuthUser(null);
+      })
+      .finally(() => setAuthChecking(false));
+  }, []);
 
   useEffect(() => {
+    if (!authUser) return;
     apiRequest('/health')
       .then((res) => {
         setHealth(res);
         setHealthErr('');
       })
       .catch((err) => setHealthErr(err.message));
-  }, []);
+  }, [authUser]);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setLoginErr('');
-    try {
-      const res = await apiRequest('/auth/login', {
-        method: 'POST',
-        body: { email: loginEmail, password: loginPassword },
-      });
-      setAuthToken(res.token || null);
-      setAuthUser(res.user);
-      setRole(res.user.pg_rolu);
-      setShowLogin(false);
-    } catch (err) {
-      setLoginErr(err.message);
+  const handleAuthenticated = (user, token) => {
+    if (token) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      setAuthToken(token);
+      setSessionToken(token);
+    }
+    setAuthUser(user);
+    setRole(user.pg_rolu);
+    setPage('dashboard');
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setAuthToken(null);
+    setSessionToken(null);
+    setAuthUser(null);
+    setRole('rol_analist');
+  };
+
+  const handleAdminRolePreview = (nextRole) => {
+    setRole(nextRole);
+    // Admin başka bir rolü canlı demo olarak önizlerken X-DB-Role başlığının geçerli
+    // olması için Bearer token geçici durdurulur; Admin'e dönünce token geri takılır.
+    if (nextRole === authUser?.pg_rolu && sessionToken) {
+      setAuthToken(sessionToken);
+    } else {
+      setAuthToken(null);
     }
   };
 
+  if (authChecking) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card" style={{ textAlign: 'center', color: '#64748b' }}>
+          Oturum kontrol ediliyor...
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
+
   const currentNav = NAV_ITEMS.find((n) => n.id === page);
+  const currentRoleLabel = ROLES.find((r) => r.id === role)?.label || role;
+  const isAdminAccount = authUser.pg_rolu === 'rol_hastane_admin';
 
   return (
     <div className="app-shell">
@@ -137,44 +181,38 @@ export default function App() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div className="role-switcher">
-              <label htmlFor="role-select">
-                <Shield size={15} color="#0d9488" /> PG Rolü:
-              </label>
-              <select
-                id="role-select"
-                value={role}
-                onChange={(e) => {
-                  setAuthToken(null);
-                  setRole(e.target.value);
-                  setAuthUser(null);
-                }}
-              >
-                {ROLES.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {authUser ? (
-              <button
-                className="btn btn-outline btn-sm"
-                onClick={() => {
-                  setAuthToken(null);
-                  setAuthUser(null);
-                }}
-                title="Oturumu kapat"
-              >
-                <LogOut size={14} /> {authUser.ad_soyad.split(' ')[0]}
-                {authUser.doktor_id ? ` (Dr #${authUser.doktor_id})` : ''}
-              </button>
+            {isAdminAccount ? (
+              <div className="role-switcher">
+                <label htmlFor="role-select">
+                  <Shield size={15} color="#0d9488" /> PG Rolü:
+                </label>
+                <select
+                  id="role-select"
+                  value={role}
+                  onChange={(e) => handleAdminRolePreview(e.target.value)}
+                >
+                  {ROLES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             ) : (
-              <button className="btn btn-primary btn-sm" onClick={() => setShowLogin(true)}>
-                <KeyRound size={14} /> Giriş Yap (pgcrypto)
-              </button>
+              <div className="role-switcher" title="Aktif veritabanı rolünüz">
+                <Shield size={15} color="#0d9488" />
+                <span style={{ fontSize: 13, fontWeight: 600 }}>{currentRoleLabel}</span>
+              </div>
             )}
+
+            <button
+              className="btn btn-outline btn-sm"
+              onClick={handleLogout}
+              title="Oturumu kapat ve giriş ekranına dön"
+            >
+              <LogOut size={14} /> {authUser.ad_soyad}
+              {authUser.doktor_id ? ` (Dr #${authUser.doktor_id})` : ''} · Çıkış
+            </button>
           </div>
         </header>
 
@@ -193,49 +231,6 @@ export default function App() {
           {page === 'performance' && <PerformancePage role={role} />}
         </main>
       </div>
-
-      {showLogin && (
-        <div className="modal-backdrop" onClick={() => setShowLogin(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-              <KeyRound size={18} color="#0d9488" /> PostgreSQL `pgcrypto` Kullanıcı Girişi
-            </h3>
-            <p style={{ fontSize: 13, color: '#64748b' }}>
-              Parolalar veritabanında bcrypt (<code className="mono">crypt()</code>) ile hashli saklanır ve <code className="mono">fn_kullanici_dogrula()</code> ile doğrulanır.
-            </p>
-            <div className="tab-strip">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  type="button"
-                  key={acc.email}
-                  className={`tab-chip ${loginEmail === acc.email ? 'active' : ''}`}
-                  onClick={() => {
-                    setLoginEmail(acc.email);
-                    setLoginPassword('medicore123');
-                  }}
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-            {loginErr && <div className="alert alert-error">{loginErr}</div>}
-            <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="field">
-                <label>E-posta</label>
-                <input type="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} required />
-              </div>
-              <div className="field">
-                <label>Parola (Demo: medicore123)</label>
-                <input type="password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} required />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" className="btn btn-outline" onClick={() => setShowLogin(false)}>Kapat</button>
-                <button type="submit" className="btn btn-primary">Giriş Yap</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

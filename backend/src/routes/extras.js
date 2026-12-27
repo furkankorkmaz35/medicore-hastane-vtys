@@ -9,7 +9,14 @@
 // ============================================================================
 
 const express = require('express');
-const { pool, withRole, resolveAuthContext, signAuthToken, formatPgError } = require('../db');
+const {
+  pool,
+  withRole,
+  resolveAuthContext,
+  signAuthToken,
+  verifyAuthToken,
+  formatPgError,
+} = require('../db');
 const { parseLimit, parsePositiveInt } = require('../utils/validators');
 
 const router = express.Router();
@@ -38,6 +45,78 @@ router.post('/auth/login', async (req, res) => {
   } catch (err) {
     res.status(500).json(formatPgError(err));
   }
+});
+
+// 1b. Yeni Kullanıcı Kaydı (pgcrypto Bcrypt + kullanicilar tablosuna kayıt)
+router.post('/auth/register', async (req, res) => {
+  const { ad_soyad, email, password, pg_rolu, doktor_id } = req.body || {};
+  const cleanName = String(ad_soyad || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanPassword = String(password || '');
+  const cleanRole = String(pg_rolu || 'rol_sekreter').trim();
+
+  if (cleanName.length < 2) {
+    return res.status(400).json({ error: 'Ad soyad en az 2 karakter olmalıdır.' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ error: 'Geçerli bir e-posta adresi giriniz.' });
+  }
+  if (cleanPassword.length < 6) {
+    return res.status(400).json({ error: 'Şifre en az 6 karakter olmalıdır.' });
+  }
+  if (!['rol_sekreter', 'rol_doktor', 'rol_analist'].includes(cleanRole)) {
+    return res.status(403).json({
+      error: 'Kayıt ekranından yalnızca Sekreter, Doktor veya Analist hesabı oluşturulabilir.',
+    });
+  }
+
+  let doktorIdVal = null;
+  if (cleanRole === 'rol_doktor') {
+    doktorIdVal = doktor_id ? parsePositiveInt(doktor_id) : 1;
+    if (!doktorIdVal) {
+      return res.status(400).json({ error: 'doktor_id pozitif bir tam sayı olmalıdır.' });
+    }
+  }
+
+  try {
+    const r = await pool.query(
+      'SELECT kullanici_id, ad_soyad, email, pg_rolu, doktor_id FROM fn_kullanici_kayit($1, $2, $3, $4, $5)',
+      [cleanName, cleanEmail, cleanPassword, cleanRole, doktorIdVal]
+    );
+    const user = r.rows[0];
+    const token = signAuthToken(user);
+    res.status(201).json({
+      message: 'Hesap başarıyla oluşturuldu ve veritabanına kaydedildi.',
+      user,
+      token,
+    });
+  } catch (err) {
+    if (err.code === '23505') {
+      return res.status(409).json({
+        error: 'Bu e-posta adresi ile kayıtlı bir hesap zaten mevcut.',
+        pgCode: err.code,
+      });
+    }
+    const status = err.code === '42501' ? 403 : err.code === '22023' ? 400 : 500;
+    res.status(status).json(formatPgError(err));
+  }
+});
+
+// 1c. Aktif Oturum Doğrulama (Sayfa yenilendiğinde Bearer token geçerliliğini kontrol eder)
+router.get('/auth/me', (req, res) => {
+  const payload = verifyAuthToken(req.headers.authorization);
+  if (!payload) {
+    return res.status(401).json({ error: 'Geçerli oturum bulunamadı.' });
+  }
+  res.json({
+    user: {
+      kullanici_id: payload.kullanici_id,
+      ad_soyad: payload.ad_soyad,
+      email: payload.email,
+      pg_rolu: payload.pg_rolu,
+      doktor_id: payload.doktor_id || null,
+    },
+  });
 });
 
 // 2. Canlı PostgreSQL Sistem Kataloğu (Tablolar, Kısıtlar, View'lar, SP/UDF, Trigger'lar)

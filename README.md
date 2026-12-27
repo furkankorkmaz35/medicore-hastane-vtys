@@ -3,7 +3,7 @@
 **Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji Fakültesi**  
 Veritabanı Yönetim Sistemleri (VTYS) Dönem Projesi
 
-MediCore, **PostgreSQL 18 (RDBMS)** üzerine inşa edilmiş; **12 normalize varlık** (3NF/BCNF), 6 farklı türde **136 veri bütünlüğü kısıtı**, **7 View**, **1 Materialized View**, **4 atomik Stored Procedure**, **7 Kullanıcı Tanımlı Fonksiyon (UDF)**, 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (**RBAC + RLS + pgcrypto + HMAC Bearer Token**), yarı yapısal **JSONB + GIN** laboratuvar tahlilleri, 51.648 randevuluk veri seti üzerinde `EXPLAIN (ANALYZE, BUFFERS)` performans optimizasyonu, **33/33 otomatik test paketi** ve modern **React + Vite + Docker** web arayüzü barındıran bir hastane yönetim platformudur.
+MediCore, **PostgreSQL 18 (RDBMS)** üzerine inşa edilmiş; **12 normalize varlık** (3NF/BCNF), 6 farklı türde **136 veri bütünlüğü kısıtı**, **7 View**, **1 Materialized View**, **4 atomik Stored Procedure**, **7 Kullanıcı Tanımlı Fonksiyon (UDF)**, 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (**RBAC + RLS + pgcrypto + HMAC Bearer Token**), yarı yapısal **JSONB + GIN** laboratuvar tahlilleri, 51.648 randevuluk veri seti üzerinde `EXPLAIN (ANALYZE, BUFFERS)` performans optimizasyonu, **34/34 otomatik test paketi** ve modern **React + Vite + Docker** web arayüzü barındıran bir hastane yönetim platformudur.
 
 - **GitHub Deposu (Public):** https://github.com/furkankorkmaz35/medicore-hastane-vtys
 - **Trello Görev Panosu (Public):** https://trello.com/b/SLX8Nx1U/medicore-hastane-vtys-projesi
@@ -51,7 +51,7 @@ Detaylı görev kartları, kabul kriterleri ve branch kuralları için [docs/Gor
   - **Performans Stratejileri:** B-Tree Composite, Partial Index, Covering Index (`INCLUDE`), GIN Trigram (`pg_trgm`), JSONB GIN ve Materialized View
 - **Programlanabilir Nesneler (30 Puan):** 4 Stored Procedure, 7 View (+1 Materialized View), 7 UDF
 - **Güvenlik & Maskeleme (10 Puan):** 4 PostgreSQL rolü (`rol_hastane_admin`, `rol_doktor`, `rol_sekreter`, `rol_analist`), fail-closed varsayılan rol (`rol_analist`), maskeli görünümler, `app.current_doktor_id` destekli RLS ve `pgcrypto` bcrypt + imzalı Bearer token
-- **Ön Yüz & Testler (10 Puan):** 6 ekranlı React + Vite + Nginx yönetim paneli ve `npm test` (33/33 otomatik test)
+- **Ön Yüz & Testler (10 Puan):** 6 ekranlı React + Vite + Nginx yönetim paneli ve `npm test` (34/34 otomatik test)
 
 ---
 
