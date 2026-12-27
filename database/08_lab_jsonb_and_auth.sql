@@ -238,7 +238,8 @@ CREATE POLICY pol_tahliller_admin ON tahliller
     USING (TRUE)
     WITH CHECK (TRUE);
 
-DROP POLICY IF EXISTS pol_tahliller_doktor ON tahliller
+DROP POLICY IF EXISTS pol_tahliller_doktor ON tahliller;
+CREATE POLICY pol_tahliller_doktor ON tahliller
     FOR ALL
     TO rol_doktor
     USING (
