@@ -25,6 +25,12 @@ DECLARE
     v_hasta_var    BOOLEAN;
     v_cakisma      BOOLEAN;
 BEGIN
+    -- 0. Geçmiş tarih kontrolü (Geçmiş güne yeni randevu açılamaz)
+    IF p_tarih < CURRENT_DATE THEN
+        RAISE EXCEPTION 'Geçmiş bir tarihe (%) randevu oluşturulamaz.', p_tarih
+            USING ERRCODE = '22023';
+    END IF;
+
     -- 1. Hasta kontrolü
     SELECT EXISTS(SELECT 1 FROM hastalar WHERE hasta_id = p_hasta_id)
     INTO v_hasta_var;
@@ -120,6 +126,12 @@ BEGIN
     IF v_durum IS NULL THEN
         RAISE EXCEPTION 'Randevu (ID: %) bulunamadı.', p_randevu_id
             USING ERRCODE = 'P0002';
+    ELSIF COALESCE(NULLIF(current_setting('role', true), 'none'), '') = 'rol_doktor'
+          AND NULLIF(current_setting('app.current_doktor_id', true), '') IS NOT NULL
+          AND v_doktor_id <> current_setting('app.current_doktor_id', true)::INT THEN
+        RAISE EXCEPTION 'Yetki ihlali: Doktor yalnızca kendi randevusunu tamamlayabilir (Randevu doktoru: %, Aktif doktor: %).',
+            v_doktor_id, current_setting('app.current_doktor_id', true)
+            USING ERRCODE = '42501';
     ELSIF v_durum <> 'PLANLANDI' THEN
         RAISE EXCEPTION 'Sadece PLANLANDI durumundaki randevular tamamlanabilir (Mevcut durum: %).', v_durum
             USING ERRCODE = 'P0001';

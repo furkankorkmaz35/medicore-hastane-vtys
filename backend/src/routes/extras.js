@@ -9,13 +9,12 @@
 // ============================================================================
 
 const express = require('express');
-const { pool, withRole, normalizeRole, formatPgError } = require('../db');
+const { pool, withRole, resolveAuthContext, signAuthToken, formatPgError } = require('../db');
 const { parseLimit, parsePositiveInt } = require('../utils/validators');
 
 const router = express.Router();
-const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
 
-// 1. pgcrypto Bcrypt Kullanıcı Girişi (fn_kullanici_dogrula)
+// 1. pgcrypto Bcrypt Kullanıcı Girişi (fn_kullanici_dogrula + İmzalı HMAC Token)
 router.post('/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) {
@@ -23,15 +22,18 @@ router.post('/auth/login', async (req, res) => {
   }
   try {
     const r = await pool.query(
-      'SELECT kullanici_id, ad_soyad, email, pg_rolu FROM fn_kullanici_dogrula($1, $2)',
+      'SELECT kullanici_id, ad_soyad, email, pg_rolu, doktor_id FROM fn_kullanici_dogrula($1, $2)',
       [email, password]
     );
     if (!r.rows.length) {
       return res.status(401).json({ error: 'E-posta veya parola hatalı.' });
     }
+    const user = r.rows[0];
+    const token = signAuthToken(user);
     res.json({
       message: 'pgcrypto doğrulaması başarılı.',
-      user: r.rows[0],
+      user,
+      token,
     });
   } catch (err) {
     res.status(500).json(formatPgError(err));
@@ -113,7 +115,7 @@ router.get('/schema/catalog', async (req, res) => {
 
 // 3. JSONB Laboratuvar Tahlil Sonuçları (vw_kritik_tahlil_sonuclari + JSONB filtreleme)
 router.get('/labs', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const onlyCritical = req.query.critical === 'true';
   const jsonKey = String(req.query.key || '').trim();
   const limit = parseLimit(req.query.limit, 25, 100);
@@ -122,7 +124,7 @@ router.get('/labs', async (req, res) => {
   }
 
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const conds = [];
       const params = [];
       if (onlyCritical) {
@@ -140,14 +142,14 @@ router.get('/labs', async (req, res) => {
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
 });
 
 router.post('/labs', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const { randevu_id, tahlil_turu, sonuc_json, kritik_bulgu } = req.body || {};
   const randevuId = parsePositiveInt(randevu_id);
   if (!randevuId || !tahlil_turu || String(tahlil_turu).trim() === '') {
@@ -165,7 +167,7 @@ router.post('/labs', async (req, res) => {
   }
 
   try {
-    const created = await withRole(role, async (client) => {
+    const created = await withRole(ctx, async (client) => {
       const r = await client.query(
         `INSERT INTO tahliller (randevu_id, tahlil_turu, sonuc_json, kritik_bulgu)
          VALUES ($1, $2, $3::jsonb, $4)
@@ -183,7 +185,7 @@ router.post('/labs', async (req, res) => {
 
 // 4. SP 4: sp_ilac_stok_ekle (Yalnızca Admin yetkili)
 router.post('/medications/:id/restock', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const ilacId = parsePositiveInt(req.params.id);
   if (!ilacId) {
     return res.status(400).json({ error: 'Geçersiz ilaç ID.' });
@@ -196,7 +198,7 @@ router.post('/medications/:id/restock', async (req, res) => {
   const aciklama = String(req.body?.aciklama || 'Panelden hızlı stok ikmali');
 
   try {
-    const out = await withRole(role, async (client) => {
+    const out = await withRole(ctx, async (client) => {
       const r = await client.query(
         'CALL sp_ilac_stok_ekle($1::INT, $2::INT, $3::TEXT, NULL)',
         [ilacId, miktar, aciklama]
@@ -215,9 +217,9 @@ router.post('/medications/:id/restock', async (req, res) => {
 
 // 5. Excel Uyumlu UTF-8 BOM CSV Rapor Dışa Aktarımı
 router.get('/reports/export/departments.csv', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query('SELECT * FROM vw_bolum_doluluk_ve_gelir ORDER BY brut_gelir DESC');
       return r.rows;
     });

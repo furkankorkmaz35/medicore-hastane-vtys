@@ -3,7 +3,7 @@
 **Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji Fakültesi**  
 Veritabanı Yönetim Sistemleri (VTYS) Dönem Projesi
 
-MediCore, **PostgreSQL 18 (RDBMS)** üzerine inşa edilmiş; **12 normalize varlık** (3NF/BCNF), 6 farklı türde **136 veri bütünlüğü kısıtı**, **7 View**, **1 Materialized View**, **4 atomik Stored Procedure**, **7 Kullanıcı Tanımlı Fonksiyon (UDF)**, 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (**RBAC + RLS + pgcrypto**), yarı yapısal **JSONB + GIN** laboratuvar tahlilleri, 51.648 randevuluk veri seti üzerinde `EXPLAIN (ANALYZE, BUFFERS)` performans optimizasyonu, **22/22 otomatik test paketi** ve modern **React + Vite + Docker** web arayüzü barındıran bir hastane yönetim platformudur.
+MediCore, **PostgreSQL 18 (RDBMS)** üzerine inşa edilmiş; **12 normalize varlık** (3NF/BCNF), 6 farklı türde **136 veri bütünlüğü kısıtı**, **7 View**, **1 Materialized View**, **4 atomik Stored Procedure**, **7 Kullanıcı Tanımlı Fonksiyon (UDF)**, 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (**RBAC + RLS + pgcrypto + HMAC Bearer Token**), yarı yapısal **JSONB + GIN** laboratuvar tahlilleri, 51.648 randevuluk veri seti üzerinde `EXPLAIN (ANALYZE, BUFFERS)` performans optimizasyonu, **31/31 otomatik test paketi** ve modern **React + Vite + Docker** web arayüzü barındıran bir hastane yönetim platformudur.
 
 - **GitHub Deposu (Public):** https://github.com/furkankorkmaz35/medicore-hastane-vtys
 - **Trello Görev Panosu (Public):** https://trello.com/b/SLX8Nx1U/medicore-hastane-vtys-projesi
@@ -29,11 +29,11 @@ Detaylı görev kartları, kabul kriterleri ve branch kuralları için [docs/Gor
 | Issue | Görev | Sorumlu | Durum |
 | :---: | :--- | :--- | :---: |
 | `#1` | Proje İskeleti, Görev Dağılımı, ER Diyagramı ve 1NF-3NF Normalizasyon Raporu | `@furkankorkmaz35` | Tamamlandı |
-| `#2` | 10 Normalize Varlık, Anahtarlar, 15+ Constraint ve Denetim Trigger Şeması | `@furkankorkmaz35` | Tamamlandı |
+| `#2` | 12 Normalize Varlık (10 Çekirdek + 2 İleri), Anahtarlar, 136 Constraint ve Denetim Trigger Şeması | `@furkankorkmaz35` | Tamamlandı |
 | `#3` | 10.000 Hasta + 51.600+ Randevuluk Gerçekçi Seed Veri Seti ve Kurulum Scripti | `@furkankorkmaz35` | Tamamlandı |
 | `#4` | Node.js + Express + PostgreSQL Temel Backend API ve Rol Bağlantı Katmanı | `@furkankorkmaz35` | Tamamlandı |
-| `#5` | 6 UDF, 6 View ve 1 Materialized View Geliştirilmesi | `@MehmetUygun0` / `@furkankorkmaz35` | Tamamlandı |
-| `#6` | 3 Atomik Stored Procedure ve Randevu/Muayene API Endpointleri | `@MehmetUygun0` / `@furkankorkmaz35` | Tamamlandı |
+| `#5` | 7 UDF, 7 View ve 1 Materialized View Geliştirilmesi | `@MehmetUygun0` / `@furkankorkmaz35` | Tamamlandı |
+| `#6` | 4 Atomik Stored Procedure ve Randevu/Muayene API Endpointleri | `@MehmetUygun0` / `@furkankorkmaz35` | Tamamlandı |
 | `#7` | 4 PostgreSQL Rolü (RBAC), Dinamik Veri Maskeleme ve RLS | `@MoonBorn0` / `@furkankorkmaz35` | Tamamlandı |
 | `#8` | 5 İndeksleme Stratejisi ve `EXPLAIN (ANALYZE, BUFFERS)` Benchmarkı | `@MoonBorn0` / `@furkankorkmaz35` | Tamamlandı |
 | `#9` | React + Vite Web Ön Yüz Uygulaması | `@theOguz16` / `@furkankorkmaz35` | Tamamlandı |
@@ -50,8 +50,8 @@ Detaylı görev kartları, kabul kriterleri ve branch kuralları için [docs/Gor
   - **6 Türde 136 Constraint:** `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`, `CHECK`, `DEFAULT`
   - **Performans Stratejileri:** B-Tree Composite, Partial Index, Covering Index (`INCLUDE`), GIN Trigram (`pg_trgm`), JSONB GIN ve Materialized View
 - **Programlanabilir Nesneler (30 Puan):** 4 Stored Procedure, 7 View (+1 Materialized View), 7 UDF
-- **Güvenlik & Maskeleme (10 Puan):** 4 PostgreSQL rolü (`rol_hastane_admin`, `rol_doktor`, `rol_sekreter`, `rol_analist`), maskeli görünümler, RLS ve `pgcrypto` bcrypt
-- **Ön Yüz & Testler (10 Puan):** 6 ekranlı React + Vite + Nginx yönetim paneli ve `npm test` (22/22 otomatik test)
+- **Güvenlik & Maskeleme (10 Puan):** 4 PostgreSQL rolü (`rol_hastane_admin`, `rol_doktor`, `rol_sekreter`, `rol_analist`), fail-closed varsayılan rol (`rol_analist`), maskeli görünümler, `app.current_doktor_id` destekli RLS ve `pgcrypto` bcrypt + imzalı Bearer token
+- **Ön Yüz & Testler (10 Puan):** 6 ekranlı React + Vite + Nginx yönetim paneli ve `npm test` (31/31 otomatik test)
 
 ---
 
@@ -98,14 +98,14 @@ Veritabanı şifresi `PGPASSWORD` ortam değişkeninden alınır; verilmezse `do
 ```text
 medicore-hastane-vtys/
 ├── database/
-│   ├── 01_schema_and_constraints.sql   # [Furkan] 10 tablo, anahtarlar, 15+ constraint, audit trigger
-│   ├── 02_functions_and_views.sql      # [Mehmet] 6 UDF + 6 View + 1 Materialized View
-│   ├── 03_stored_procedures.sql        # [Mehmet] 3 atomik Stored Procedure
+│   ├── 01_schema_and_constraints.sql   # [Furkan] 10 çekirdek tablo, anahtarlar, constraint'ler, audit trigger
+│   ├── 02_functions_and_views.sql      # [Mehmet] 6 UDF + 6 View + 1 Materialized View (+08'de +1 UDF, +1 View -> 7 UDF, 7 View)
+│   ├── 03_stored_procedures.sql        # [Mehmet] 3 atomik Stored Procedure (+08'de +1 SP -> 4 SP)
 │   ├── 04_roles_security_masking.sql   # [Ahmet Alperen] 4 rol, RBAC, maskeleme, RLS
 │   ├── 05_seed_realistic_data.sql      # [Furkan] 10.000 hasta + 51.600+ randevu seed verisi
 │   ├── 06_indexes_and_performance.sql  # [Ahmet Alperen] 5 indeks stratejisi
 │   ├── 07_benchmark_queries.sql        # [Ahmet Alperen] EXPLAIN ANALYZE kıyaslamaları
-│   ├── 08_lab_jsonb_and_auth.sql       # JSONB tahlil modülü & pgcrypto giriş
+│   ├── 08_lab_jsonb_and_auth.sql       # [Ahmet Alperen & Mehmet] +2 tablo (12 varlık), JSONB+GIN, pgcrypto, SP #4, View #7, UDF #7
 │   └── setup_db.ps1                    # [Furkan] Otomatik kurulum scripti
 ├── backend/                            # Node.js + Express + pg REST API
 ├── frontend/                           # [Oğuz Han] React + Vite Web Ön Yüzü

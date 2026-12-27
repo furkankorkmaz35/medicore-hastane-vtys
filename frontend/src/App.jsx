@@ -15,7 +15,7 @@ import {
   Shield,
   Users,
 } from 'lucide-react';
-import { apiRequest } from './api';
+import { apiRequest, setAuthToken } from './api';
 import DashboardPage from './pages/DashboardPage';
 import AppointmentsPage from './pages/AppointmentsPage';
 import PatientsSecurityPage from './pages/PatientsSecurityPage';
@@ -34,7 +34,7 @@ const NAV_ITEMS = [
 
 const ROLES = [
   { id: 'rol_hastane_admin', label: 'Admin (Tam Yetki · Maskesiz)' },
-  { id: 'rol_doktor', label: 'Doktor (Klinik · Maskeli TC)' },
+  { id: 'rol_doktor', label: 'Doktor (RLS Dr #1 · Maskeli TC)' },
   { id: 'rol_sekreter', label: 'Sekreter (Randevu · Muayene Kapalı)' },
   { id: 'rol_analist', label: 'Analist (Salt Okunur Raporlar)' },
 ];
@@ -77,6 +77,7 @@ export default function App() {
         method: 'POST',
         body: { email: loginEmail, password: loginPassword },
       });
+      setAuthToken(res.token || null);
       setAuthUser(res.user);
       setRole(res.user.pg_rolu);
       setShowLogin(false);
@@ -144,6 +145,7 @@ export default function App() {
                 id="role-select"
                 value={role}
                 onChange={(e) => {
+                  setAuthToken(null);
                   setRole(e.target.value);
                   setAuthUser(null);
                 }}
@@ -159,10 +161,14 @@ export default function App() {
             {authUser ? (
               <button
                 className="btn btn-outline btn-sm"
-                onClick={() => setAuthUser(null)}
+                onClick={() => {
+                  setAuthToken(null);
+                  setAuthUser(null);
+                }}
                 title="Oturumu kapat"
               >
                 <LogOut size={14} /> {authUser.ad_soyad.split(' ')[0]}
+                {authUser.doktor_id ? ` (Dr #${authUser.doktor_id})` : ''}
               </button>
             ) : (
               <button className="btn btn-primary btn-sm" onClick={() => setShowLogin(true)}>

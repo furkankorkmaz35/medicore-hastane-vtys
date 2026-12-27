@@ -44,12 +44,13 @@ CREATE INDEX idx_tahliller_kritik ON tahliller (tahlil_tarihi DESC) WHERE kritik
 -- 12. KULLANICILAR (Uygulama Oturumu + pgcrypto Bcrypt Hash)
 -- ============================================================================
 CREATE TABLE kullanicilar (
-    kullanici_id    INT GENERATED ALWAYS AS IDENTITY,
-    ad_soyad        VARCHAR(100) NOT NULL,
-    email           VARCHAR(120) NOT NULL,
-    parola_hash     TEXT NOT NULL,
-    pg_rolu         VARCHAR(40) NOT NULL,
-    aktif           BOOLEAN NOT NULL DEFAULT TRUE,
+    kullanici_id     INT GENERATED ALWAYS AS IDENTITY,
+    ad_soyad         VARCHAR(100) NOT NULL,
+    email            VARCHAR(120) NOT NULL,
+    parola_hash      TEXT NOT NULL,
+    pg_rolu          VARCHAR(40) NOT NULL,
+    doktor_id        INT REFERENCES doktorlar (doktor_id) ON DELETE SET NULL,
+    aktif            BOOLEAN NOT NULL DEFAULT TRUE,
     olusturma_tarihi TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT pk_kullanicilar PRIMARY KEY (kullanici_id),
@@ -64,6 +65,7 @@ CREATE TABLE kullanicilar (
 -- crypt(p_parola, k.parola_hash): Kullanıcının girdiği düz parolayı, veritabanındaki
 -- bcrypt tuz (salt) değeriyle yeniden hashleyip birebir eşleşip eşleşmediğini kontrol eder.
 -- ============================================================================
+DROP FUNCTION IF EXISTS fn_kullanici_dogrula(VARCHAR, TEXT);
 CREATE OR REPLACE FUNCTION fn_kullanici_dogrula(
     p_email  VARCHAR,
     p_parola TEXT
@@ -72,14 +74,15 @@ RETURNS TABLE (
     kullanici_id INT,
     ad_soyad     VARCHAR,
     email        VARCHAR,
-    pg_rolu      VARCHAR
+    pg_rolu      VARCHAR,
+    doktor_id    INT
 )
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
 AS $$
-    SELECT k.kullanici_id, k.ad_soyad, k.email, k.pg_rolu
+    SELECT k.kullanici_id, k.ad_soyad, k.email, k.pg_rolu, k.doktor_id
     FROM kullanicilar k
     WHERE lower(k.email) = lower(trim(p_email))
       AND k.aktif = TRUE
@@ -132,7 +135,8 @@ END;
 $$;
 
 -- ============================================================================
--- VIEW 7: Kritik Laboratuvar Tahlil Sonuçları (Maskeli Hasta Bilgisiyle)
+-- VIEW 7: Kritik Laboratuvar Tahlil Sonuçları (Maskeli + Doktor RLS uyumlu)
+-- Doktor rolünde app.current_doktor_id ayarlıysa doktor yalnızca kendi hastalarının tahlillerini görür.
 -- ============================================================================
 CREATE OR REPLACE VIEW vw_kritik_tahlil_sonuclari AS
 SELECT
@@ -144,6 +148,7 @@ SELECT
     t.tahlil_tarihi,
     h.ad || ' ' || h.soyad                   AS hasta_ad_soyad,
     fn_tc_maskele(h.tc_kimlik_no)            AS maskeli_tc,
+    d.doktor_id,
     d.unvan || ' ' || d.ad || ' ' || d.soyad AS doktor_ad_soyad,
     b.bolum_adi
 FROM tahliller t
@@ -151,16 +156,21 @@ JOIN randevular r ON r.randevu_id = t.randevu_id
 JOIN hastalar h   ON h.hasta_id = r.hasta_id
 JOIN doktorlar d  ON d.doktor_id = r.doktor_id
 JOIN bolumler b   ON b.bolum_id = d.bolum_id
+WHERE (
+    COALESCE(NULLIF(current_setting('role', true), 'none'), '') <> 'rol_doktor'
+    OR NULLIF(current_setting('app.current_doktor_id', true), '') IS NULL
+    OR r.doktor_id = NULLIF(current_setting('app.current_doktor_id', true), '')::INT
+)
 ORDER BY t.tahlil_tarihi DESC;
 
 -- ============================================================================
 -- ÖRNEK KULLANICILAR (Şifre tüm demo hesaplar için: medicore123)
 -- ============================================================================
-INSERT INTO kullanicilar (ad_soyad, email, parola_hash, pg_rolu) VALUES
-('Furkan Korkmaz (Sistem Yöneticisi)', 'admin@medicore.com',    crypt('medicore123', gen_salt('bf')), 'rol_hastane_admin'),
-('Prof. Dr. Selim Karahan',            'doktor@medicore.com',   crypt('medicore123', gen_salt('bf')), 'rol_doktor'),
-('Ayşe Demir (Poliklinik Sekreteri)',  'sekreter@medicore.com', crypt('medicore123', gen_salt('bf')), 'rol_sekreter'),
-('Veri Analisti (BI Raporlama)',       'analist@medicore.com',  crypt('medicore123', gen_salt('bf')), 'rol_analist');
+INSERT INTO kullanicilar (ad_soyad, email, parola_hash, pg_rolu, doktor_id) VALUES
+('Furkan Korkmaz (Sistem Yöneticisi)', 'admin@medicore.com',    crypt('medicore123', gen_salt('bf')), 'rol_hastane_admin', NULL),
+('Prof. Dr. Selim Karahan',            'doktor@medicore.com',   crypt('medicore123', gen_salt('bf')), 'rol_doktor',        1),
+('Ayşe Demir (Poliklinik Sekreteri)',  'sekreter@medicore.com', crypt('medicore123', gen_salt('bf')), 'rol_sekreter',      NULL),
+('Veri Analisti (BI Raporlama)',       'analist@medicore.com',  crypt('medicore123', gen_salt('bf')), 'rol_analist',       NULL);
 
 -- ============================================================================
 -- ÖRNEK YARI YAPISAL JSONB TAHLİL KAYITLARI (2.000 Tahlil)
@@ -217,6 +227,38 @@ GRANT EXECUTE ON PROCEDURE sp_ilac_stok_ekle(INT, INT, TEXT, INT) TO rol_hastane
 GRANT SELECT, INSERT ON tahliller TO rol_doktor;
 GRANT USAGE, SELECT ON SEQUENCE tahliller_tahlil_id_seq TO rol_doktor;
 GRANT SELECT ON vw_kritik_tahlil_sonuclari TO rol_doktor, rol_analist;
+
+-- ROW-LEVEL SECURITY (RLS) — tahliller tablosu (Doktor yalnızca kendi hastalarının tahlillerini görür/ekler)
+ALTER TABLE tahliller ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS pol_tahliller_admin ON tahliller;
+CREATE POLICY pol_tahliller_admin ON tahliller
+    FOR ALL
+    TO rol_hastane_admin
+    USING (TRUE)
+    WITH CHECK (TRUE);
+
+DROP POLICY IF EXISTS pol_tahliller_doktor ON tahliller
+    FOR ALL
+    TO rol_doktor
+    USING (
+        NULLIF(current_setting('app.current_doktor_id', true), '') IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM randevular r
+            WHERE r.randevu_id = tahliller.randevu_id
+              AND r.doktor_id = NULLIF(current_setting('app.current_doktor_id', true), '')::INT
+        )
+    )
+    WITH CHECK (
+        NULLIF(current_setting('app.current_doktor_id', true), '') IS NULL
+        OR EXISTS (
+            SELECT 1
+            FROM randevular r
+            WHERE r.randevu_id = tahliller.randevu_id
+              AND r.doktor_id = NULLIF(current_setting('app.current_doktor_id', true), '')::INT
+        )
+    );
 
 GRANT EXECUTE ON FUNCTION fn_kullanici_dogrula(VARCHAR, TEXT) TO rol_hastane_admin, rol_doktor, rol_sekreter, rol_analist;
 

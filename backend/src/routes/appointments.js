@@ -5,7 +5,7 @@
 // ============================================================================
 
 const express = require('express');
-const { withRole, normalizeRole, formatPgError } = require('../db');
+const { withRole, resolveAuthContext, formatPgError } = require('../db');
 const {
   parseLimit,
   parsePositiveInt,
@@ -14,13 +14,12 @@ const {
 } = require('../utils/validators');
 
 const router = express.Router();
-const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
 
 // 1. Meta (View tabanlı — SAVEPOINT ile bir yetkisiz sorgu diğerlerini iptal etmez)
 router.get('/meta', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   try {
-    const data = await withRole(role, async (client) => {
+    const data = await withRole(ctx, async (client, activeRole) => {
       const bolumler = await safeRoleQuery(
         client,
         'sp_meta_bolumler',
@@ -37,7 +36,7 @@ router.get('/meta', async (req, res) => {
         'SELECT ilac_id, ilac_adi, etken_madde, birim_fiyat, stok_miktari, kritik_esik FROM ilaclar ORDER BY ilac_adi'
       );
 
-      return { role, bolumler, doktorlar, ilaclar };
+      return { role: activeRole, bolumler, doktorlar, ilaclar };
     });
     res.json(data);
   } catch (err) {
@@ -47,9 +46,9 @@ router.get('/meta', async (req, res) => {
 
 // 2. Dashboard (View & Materialized View Raporları — SAVEPOINT korumalı)
 router.get('/dashboard', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   try {
-    const data = await withRole(role, async (client) => {
+    const data = await withRole(ctx, async (client, activeRole) => {
       const bolumler = await safeRoleQuery(
         client,
         'sp_dash_bolumler',
@@ -82,7 +81,7 @@ router.get('/dashboard', async (req, res) => {
         )
       ).reverse();
 
-      return { role, bolumler, doktorlar, kritikIlaclar, aylikTrend };
+      return { role: activeRole, bolumler, doktorlar, kritikIlaclar, aylikTrend };
     });
     res.json(data);
   } catch (err) {
@@ -92,20 +91,20 @@ router.get('/dashboard', async (req, res) => {
 
 // 3. Aktif Randevular (vw_aktif_randevular)
 router.get('/appointments', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const limit = parseLimit(req.query.limit, 40, 100);
   if (limit === null) {
     return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
   }
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query(
         'SELECT * FROM vw_aktif_randevular ORDER BY randevu_tarihi ASC, randevu_saati ASC LIMIT $1',
         [limit]
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
@@ -113,7 +112,7 @@ router.get('/appointments', async (req, res) => {
 
 // 4. UDF: fn_doktor_musaitlik_getir
 router.get('/appointments/availability', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const doktorId = parsePositiveInt(req.query.doktor_id);
   const tarih = String(req.query.tarih || new Date().toISOString().slice(0, 10));
   if (!doktorId) {
@@ -123,14 +122,23 @@ router.get('/appointments/availability', async (req, res) => {
     return res.status(400).json({ error: 'tarih parametresi YYYY-MM-DD formatında geçerli bir tarih olmalıdır.' });
   }
   try {
-    const slots = await withRole(role, async (client) => {
+    const slots = await withRole(ctx, async (client) => {
       const r = await client.query(
         "SELECT to_char(saat, 'HH24:MI') AS saat, musait FROM fn_doktor_musaitlik_getir($1, $2)",
         [doktorId, tarih]
       );
       return r.rows;
     });
-    res.json({ role, doktor_id: doktorId, tarih, slots });
+    if (!slots.length) {
+      return res.status(404).json({
+        error: `Aktif doktor bulunamadı (doktor_id: ${doktorId}).`,
+        role: ctx.role,
+        doktor_id: doktorId,
+        tarih,
+        slots: [],
+      });
+    }
+    res.json({ role: ctx.role, doktor_id: doktorId, tarih, slots });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
@@ -138,7 +146,7 @@ router.get('/appointments/availability', async (req, res) => {
 
 // 5. SP 1: sp_randevu_olustur
 router.post('/appointments', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const { hasta_id, doktor_id, randevu_tarihi, randevu_saati, sikayet } = req.body || {};
   const hastaId = parsePositiveInt(hasta_id);
   const doktorId = parsePositiveInt(doktor_id);
@@ -148,7 +156,7 @@ router.post('/appointments', async (req, res) => {
     });
   }
   try {
-    const out = await withRole(role, async (client) => {
+    const out = await withRole(ctx, async (client) => {
       const r = await client.query(
         'CALL sp_randevu_olustur($1::INT, $2::INT, $3::DATE, $4::TIME, $5::TEXT, NULL)',
         [hastaId, doktorId, randevu_tarihi, randevu_saati, sikayet || null]
@@ -167,7 +175,7 @@ router.post('/appointments', async (req, res) => {
 
 // 6. SP 2: sp_muayene_tamamla_ve_faturala
 router.post('/appointments/:id/complete', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const randevuId = parsePositiveInt(req.params.id);
   if (!randevuId) {
     return res.status(400).json({ error: 'Geçersiz randevu ID.' });
@@ -186,7 +194,7 @@ router.post('/appointments/:id/complete', async (req, res) => {
     return res.status(400).json({ error: 'sure_gun pozitif bir tam sayı olmalıdır.' });
   }
   try {
-    const out = await withRole(role, async (client) => {
+    const out = await withRole(ctx, async (client) => {
       const r = await client.query(
         `CALL sp_muayene_tamamla_ve_faturala(
           $1::INT, $2::VARCHAR, $3::TEXT, $4::TEXT,
@@ -219,14 +227,14 @@ router.post('/appointments/:id/complete', async (req, res) => {
 
 // 7. SP 3: sp_randevu_iptal_et
 router.post('/appointments/:id/cancel', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const randevuId = parsePositiveInt(req.params.id);
   if (!randevuId) {
     return res.status(400).json({ error: 'Geçersiz randevu ID.' });
   }
   const { iptal_nedeni } = req.body || {};
   try {
-    await withRole(role, async (client) => {
+    await withRole(ctx, async (client) => {
       await client.query('CALL sp_randevu_iptal_et($1::INT, $2::TEXT)', [
         randevuId,
         iptal_nedeni || 'Kullanıcı tarafından iptal edildi',
@@ -241,9 +249,9 @@ router.post('/appointments/:id/cancel', async (req, res) => {
 
 // 8. Faturalar ve Tahsilat
 router.get('/invoices', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query(`
         SELECT fatura_id, randevu_id, toplam_tutar, sigorta_indirim,
                odenecek_tutar, odeme_durumu, odeme_tarihi, olusturulma_tarihi
@@ -253,20 +261,20 @@ router.get('/invoices', async (req, res) => {
       `);
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
 });
 
 router.patch('/invoices/:id/pay', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const faturaId = parsePositiveInt(req.params.id);
   if (!faturaId) {
     return res.status(400).json({ error: 'Geçersiz fatura ID.' });
   }
   try {
-    const updated = await withRole(role, async (client) => {
+    const updated = await withRole(ctx, async (client) => {
       const r = await client.query(
         `UPDATE faturalar
          SET odeme_durumu = 'ODENDI', odeme_tarihi = CURRENT_TIMESTAMP
@@ -298,17 +306,17 @@ const ALLOWED_VIEWS = new Set([
 ]);
 
 router.get('/views/:viewName', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const { viewName } = req.params;
   if (!ALLOWED_VIEWS.has(viewName)) {
     return res.status(400).json({ error: 'Geçersiz view adı.' });
   }
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query(`SELECT * FROM ${viewName} LIMIT 20`);
       return r.rows;
     });
-    res.json({ role, viewName, rows });
+    res.json({ role: ctx.role, viewName, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }

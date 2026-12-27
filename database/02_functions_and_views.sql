@@ -89,7 +89,7 @@ $$;
 -- UDF 6: Doktorun Belirli Bir Gündeki Müsait Saat Dilimlerini Döndüren Tablo Fonksiyonu
 -- RETURNS TABLE: Skaler değer değil doğrudan tablo döndürür (SELECT * FROM fn_doktor_musaitlik_getir(1, '2026-12-22')).
 -- generate_series(0, 15): 09:00'dan 16:30'a 30 dk aralıklarla 16 slot üretir, öğle arasını (12:00, 12:30) çıkarır.
--- NOT EXISTS: O saatte iptal edilmemiş randevu yoksa musait = TRUE döner.
+-- Sadece aktif ve mevcut doktorlar için slot döner (olmayan doktor ID=999 boş döner).
 CREATE OR REPLACE FUNCTION fn_doktor_musaitlik_getir(
     p_doktor_id INT,
     p_tarih     DATE
@@ -119,6 +119,12 @@ AS $$
               AND r.durum <> 'IPTAL'
         ) AS musait
     FROM slotlar sl
+    WHERE EXISTS (
+        SELECT 1
+        FROM doktorlar d
+        WHERE d.doktor_id = p_doktor_id
+          AND d.aktif = TRUE
+    )
     ORDER BY sl.slot_saat;
 $$;
 
@@ -168,7 +174,12 @@ FROM randevular r
 JOIN hastalar h  ON h.hasta_id = r.hasta_id
 JOIN doktorlar d ON d.doktor_id = r.doktor_id
 JOIN bolumler b  ON b.bolum_id = d.bolum_id
-WHERE r.durum = 'PLANLANDI';
+WHERE r.durum = 'PLANLANDI'
+  AND (
+      COALESCE(NULLIF(current_setting('role', true), 'none'), '') <> 'rol_doktor'
+      OR NULLIF(current_setting('app.current_doktor_id', true), '') IS NULL
+      OR r.doktor_id = NULLIF(current_setting('app.current_doktor_id', true), '')::INT
+  );
 
 -- VIEW 3: Bölüm Bazlı Doluluk, Tamamlanma Oranı ve Gelir Raporu
 CREATE OR REPLACE VIEW vw_bolum_doluluk_ve_gelir AS
@@ -232,7 +243,8 @@ GROUP BY i.ilac_id, i.barkod, i.ilac_adi, i.etken_madde, i.recete_tipi,
          i.birim_fiyat, i.stok_miktari, i.kritik_esik
 ORDER BY i.stok_miktari ASC;
 
--- VIEW 6: Hasta Tıbbi ve Finansal Özet Görünümü (Maskeli)
+-- VIEW 6: Hasta Tıbbi ve Finansal Özet Görünümü (Maskeli + Doktor RLS uyumlu)
+-- Doktor rolünde app.current_doktor_id ayarlıysa doktor yalnızca kendi hastalarını görür.
 CREATE OR REPLACE VIEW vw_hasta_tibbi_ozet AS
 SELECT
     h.hasta_id,
@@ -250,6 +262,16 @@ LEFT JOIN randevular r  ON r.hasta_id = h.hasta_id
 LEFT JOIN muayeneler m  ON m.randevu_id = r.randevu_id
 LEFT JOIN receteler rec ON rec.muayene_id = m.muayene_id
 LEFT JOIN faturalar f   ON f.randevu_id = r.randevu_id
+WHERE (
+    COALESCE(NULLIF(current_setting('role', true), 'none'), '') <> 'rol_doktor'
+    OR NULLIF(current_setting('app.current_doktor_id', true), '') IS NULL
+    OR EXISTS (
+        SELECT 1
+        FROM randevular r_doc
+        WHERE r_doc.hasta_id = h.hasta_id
+          AND r_doc.doktor_id = NULLIF(current_setting('app.current_doktor_id', true), '')::INT
+    )
+)
 GROUP BY h.hasta_id, h.tc_kimlik_no, h.ad, h.soyad, h.dogum_tarihi, h.kan_grubu, h.sigorta_turu;
 
 -- ============================================================================
@@ -258,7 +280,7 @@ GROUP BY h.hasta_id, h.tc_kimlik_no, h.ad, h.soyad, h.dogum_tarihi, h.kan_grubu,
 -- MATERIALIZED VIEW sonucu fiziksel olarak diskte saklar -> sorgusu ~0.02-0.07 ms!
 -- Veri değiştikçe REFRESH MATERIALIZED VIEW ile güncellenir.
 -- ============================================================================
-CREATE MATERIALIZED VIEW mv_aylik_bolum_performans AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS mv_aylik_bolum_performans AS
 SELECT
     date_trunc('month', r.randevu_tarihi)::DATE AS ay,
     b.bolum_id,
@@ -274,4 +296,4 @@ LEFT JOIN faturalar f ON f.randevu_id = r.randevu_id
 GROUP BY date_trunc('month', r.randevu_tarihi)::DATE, b.bolum_id, b.bolum_adi
 WITH DATA;
 
-CREATE UNIQUE INDEX uq_mv_aylik_bolum ON mv_aylik_bolum_performans (ay, bolum_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_mv_aylik_bolum ON mv_aylik_bolum_performans (ay, bolum_id);

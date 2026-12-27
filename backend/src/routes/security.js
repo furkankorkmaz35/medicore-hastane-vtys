@@ -5,18 +5,17 @@
 // ============================================================================
 
 const express = require('express');
-const { withRole, normalizeRole, formatPgError } = require('../db');
+const { withRole, resolveAuthContext, formatPgError } = require('../db');
 const { parseLimit } = require('../utils/validators');
 
 const router = express.Router();
-const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
 
 // Rol bazlı maskeli/maskesiz hasta listesi:
 // - rol_hastane_admin -> doğrudan 'hastalar' tablosunu (açık TC/telefon) okur.
 // - rol_doktor / rol_sekreter / rol_analist -> 'vw_hasta_maskeli_profil' görünümünü
 //   (maskeli TC: 100******00, maskeli telefon: 0532***4567) okur.
 router.get('/patients', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const search = String(req.query.search || '').trim();
   const limit = parseLimit(req.query.limit, 25, 100);
   if (limit === null) {
@@ -24,7 +23,7 @@ router.get('/patients', async (req, res) => {
   }
 
   try {
-    const data = await withRole(role, async (client, activeRole) => {
+    const data = await withRole(ctx, async (client, activeRole) => {
       const isAdmin = activeRole === 'rol_hastane_admin';
       if (isAdmin) {
         const params = [];
@@ -105,7 +104,7 @@ router.get('/patients', async (req, res) => {
 // 4 hassas SQL sorgusunu aktif rolle tek tek çalıştırır; PostgreSQL'in gerçekte
 // hangi sorguya izin verdiğini, hangisinde 42501 (permission denied) attığını döner.
 router.get('/security/probe', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const probes = [
     {
       id: 'raw_hastalar',
@@ -119,7 +118,7 @@ router.get('/security/probe', async (req, res) => {
     },
     {
       id: 'muayeneler',
-      title: 'muayeneler tablosu (Klinik Tanı & Doktor Notu)',
+      title: 'muayeneler tablosu (Klinik Tanı & Doktor Notu — RLS Aktif)',
       sql: 'SELECT muayene_id, tani_kodu, tani_aciklama FROM muayeneler LIMIT 3',
     },
     {
@@ -132,7 +131,7 @@ router.get('/security/probe', async (req, res) => {
   const results = [];
   for (const probe of probes) {
     try {
-      const rows = await withRole(role, async (client) => {
+      const rows = await withRole(ctx, async (client) => {
         const r = await client.query(probe.sql);
         return r.rows;
       });
@@ -147,7 +146,7 @@ router.get('/security/probe', async (req, res) => {
     }
   }
 
-  res.json({ role, results });
+  res.json({ role: ctx.role, doktor_id: ctx.doktorId, results });
 });
 
 module.exports = router;

@@ -279,6 +279,105 @@ async function main() {
     assert.strictEqual(rbacCode, '42501', `Beklenen 42501, gelen: ${rbacCode}`);
   });
 
+  // 14. Regresyon Testi (Bug #5): Geçmiş tarihe randevu alınamamalı
+  await test('Regresyon: sp_randevu_olustur geçmiş tarihli randevuyu reddeder (22023)', async () => {
+    let errCode = null;
+    try {
+      await withRole('rol_sekreter', async (c) => {
+        await c.query(
+          "CALL sp_randevu_olustur(1, 1, DATE '2020-01-15', TIME '10:00:00', 'Geçmiş tarih testi', NULL)"
+        );
+      });
+    } catch (e) {
+      errCode = e.code;
+    }
+    assert.strictEqual(errCode, '22023', `Beklenen 22023, gelen: ${errCode}`);
+  });
+
+  // 15. Regresyon Testi (Bug #6): Olmayan doktor müsaitlik döndürmemeli
+  await test('Regresyon: fn_doktor_musaitlik_getir olmayan doktor (999) için 0 slot döner', async () => {
+    const ghost = await pool.query(
+      "SELECT * FROM fn_doktor_musaitlik_getir(999, DATE '2027-01-15')"
+    );
+    assert.strictEqual(ghost.rows.length, 0, `Olmayan doktor için 0 slot bekleniyordu, gelen: ${ghost.rows.length}`);
+
+    const real = await pool.query(
+      "SELECT * FROM fn_doktor_musaitlik_getir(1, DATE '2027-01-15')"
+    );
+    assert.strictEqual(real.rows.length, 14, `Aktif doktor için 14 slot bekleniyordu, gelen: ${real.rows.length}`);
+  });
+
+  // 16. Regresyon Testi (Bug #2 & #3): Doktor RLS izolasyonu (tahliller + view'lar)
+  await test('Regresyon: rol_doktor (doktorId=1) başka doktorun tahlilini ve hastalarını göremez', async () => {
+    const stats = await withRole({ role: 'rol_doktor', doktorId: 1 }, async (c) => {
+      const foreignLabsTbl = (
+        await c.query(`
+          SELECT COUNT(*)::INT AS c
+          FROM tahliller t
+          JOIN randevular r ON r.randevu_id = t.randevu_id
+          WHERE r.doktor_id <> 1
+        `)
+      ).rows[0].c;
+
+      const foreignLabsView = (
+        await c.query('SELECT COUNT(*)::INT AS c FROM vw_kritik_tahlil_sonuclari WHERE doktor_id <> 1')
+      ).rows[0].c;
+
+      const foreignActiveAppt = (
+        await c.query('SELECT COUNT(*)::INT AS c FROM vw_aktif_randevular WHERE doktor_id <> 1')
+      ).rows[0].c;
+
+      const ozetCount = (
+        await c.query('SELECT COUNT(*)::INT AS c FROM vw_hasta_tibbi_ozet')
+      ).rows[0].c;
+
+      const foreignOzet = (
+        await c.query(`
+          SELECT COUNT(*)::INT AS c
+          FROM vw_hasta_tibbi_ozet o
+          WHERE NOT EXISTS (
+            SELECT 1 FROM randevular r
+            WHERE r.hasta_id = o.hasta_id AND r.doktor_id = 1
+          )
+        `)
+      ).rows[0].c;
+
+      return { foreignLabsTbl, foreignLabsView, foreignActiveAppt, ozetCount, foreignOzet };
+    });
+
+    const totalPatients = (await pool.query('SELECT COUNT(*)::INT AS c FROM hastalar')).rows[0].c;
+    assert.strictEqual(stats.foreignLabsTbl, 0, `tahliller RLS ihlali: ${stats.foreignLabsTbl} yabancı kayıt`);
+    assert.strictEqual(stats.foreignLabsView, 0, `vw_kritik_tahlil_sonuclari ihlali: ${stats.foreignLabsView} yabancı kayıt`);
+    assert.strictEqual(stats.foreignActiveAppt, 0, `vw_aktif_randevular ihlali: ${stats.foreignActiveAppt} yabancı kayıt`);
+    assert.strictEqual(stats.foreignOzet, 0, `vw_hasta_tibbi_ozet ihlali: ${stats.foreignOzet} yabancı hasta`);
+    assert(stats.ozetCount > 0 && stats.ozetCount < totalPatients, `Doktor #1 tüm ${totalPatients} hastayı görmemeli (${stats.ozetCount})`);
+  });
+
+  // 17. Regresyon Testi (Bug #3c): Doktor #1 başka doktorun (#2) randevusunu tamamlayamaz
+  await test('Regresyon: rol_doktor (doktorId=1) başka doktorun (#2) randevusunu tamamlayamaz (42501)', async () => {
+    const doc2Appt = await withRole('rol_sekreter', async (c) => {
+      const r = await c.query(
+        "CALL sp_randevu_olustur(4, 2, DATE '2027-04-10', TIME '11:00:00', 'RLS tamamlama testi', NULL)"
+      );
+      return r.rows[0].p_randevu_id;
+    });
+
+    let errCode = null;
+    try {
+      await withRole({ role: 'rol_doktor', doktorId: 1 }, async (c) => {
+        await c.query(
+          "CALL sp_muayene_tamamla_ve_faturala($1::INT, 'Z00.0', 'Yetkisiz', NULL, NULL, NULL, 1::SMALLINT, 1::SMALLINT, NULL, NULL)",
+          [doc2Appt]
+        );
+      });
+    } catch (e) {
+      errCode = e.code;
+    }
+
+    await pool.query('DELETE FROM randevular WHERE randevu_id = $1', [doc2Appt]);
+    assert.strictEqual(errCode, '42501', `Beklenen 42501, gelen: ${errCode}`);
+  });
+
   console.log(`\nSonuç: ${passed} başarılı, ${failed} başarısız.\n`);
   await pool.end();
   process.exit(failed > 0 ? 1 : 0);

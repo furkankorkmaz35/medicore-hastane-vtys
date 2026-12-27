@@ -109,6 +109,6 @@ CREATE POLICY pol_muayeneler_doktor ON muayeneler
             SELECT 1
             FROM randevular r
             WHERE r.randevu_id = muayeneler.randevu_id
-              AND r.doktor_id = current_setting('app.current_doktor_id', true)::INT
+              AND r.doktor_id = NULLIF(current_setting('app.current_doktor_id', true), '')::INT
         )
     );

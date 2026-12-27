@@ -11,8 +11,11 @@ let passed = 0;
 let failed = 0;
 let baseUrl = '';
 
-async function req(path, { method = 'GET', role = 'rol_hastane_admin', body, rawBody } = {}) {
-  const headers = { 'X-DB-Role': role };
+async function req(path, { method = 'GET', role = 'rol_hastane_admin', headers: extraHeaders = {}, body, rawBody } = {}) {
+  const headers = { ...extraHeaders };
+  if (role !== null && role !== undefined) {
+    headers['X-DB-Role'] = role;
+  }
   let payload;
   if (rawBody !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -142,7 +145,7 @@ async function main() {
   });
 
   // 8. pgcrypto Login sınır durumları
-  await test('Sınır: POST /api/auth/login eksik alan -> 400, hatalı şifre -> 401, geçerli -> 200', async () => {
+  await test('Sınır: POST /api/auth/login eksik alan -> 400, hatalı şifre -> 401, geçerli -> 200 + token', async () => {
     const rMissing = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@medicore.com' } });
     assert.strictEqual(rMissing.status, 400);
     const rWrong = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@medicore.com', password: 'wrong' } });
@@ -150,6 +153,119 @@ async function main() {
     const rOk = await req('/api/auth/login', { method: 'POST', body: { email: 'sekreter@medicore.com', password: 'medicore123' } });
     assert.strictEqual(rOk.status, 200);
     assert.strictEqual(rOk.data.user.pg_rolu, 'rol_sekreter');
+    assert(typeof rOk.data.token === 'string' && rOk.data.token.includes('.'), 'İmzalı token dönmeli');
+  });
+
+  // 9. Regresyon (Bug #1): Fail-closed varsayılan rol — başlık yoksa veya geçersizse admin olmaz
+  await test('Regresyon (Fail-Closed): Eksik veya geçersiz X-DB-Role başlığı rol_analist (maskeli) döner', async () => {
+    const rNoHeader = await req('/api/patients?limit=3', { role: null });
+    assert.strictEqual(rNoHeader.status, 200);
+    assert.strictEqual(rNoHeader.data.role, 'rol_analist');
+    assert.strictEqual(rNoHeader.data.masked, true);
+    assert(rNoHeader.data.rows[0].tc_gosterim.includes('******'), 'Başlıksız istekte TC maskelenmeli');
+
+    const rInvalid = await req('/api/patients?limit=3', { role: 'uydurma_admin' });
+    assert.strictEqual(rInvalid.status, 200);
+    assert.strictEqual(rInvalid.data.role, 'rol_analist');
+    assert.strictEqual(rInvalid.data.masked, true);
+
+    const rWrite = await req('/api/patients', {
+      method: 'POST',
+      role: null,
+      body: {
+        tc_kimlik_no: '98765432109',
+        ad: 'Yetkisiz',
+        soyad: 'Deneme',
+        dogum_tarihi: '1995-05-05',
+        cinsiyet: 'E',
+        telefon: '05321112233',
+      },
+    });
+    assert.strictEqual(rWrite.status, 403, `Başlıksız yazma isteği 403 dönmeli, gelen: ${rWrite.status}`);
+  });
+
+  // 10. Regresyon (Bug #2 & #3): Doktor login token'ı ile app.current_doktor_id RLS otomatik uygulanır
+  await test('Regresyon (Bearer Token + RLS): doktor@medicore.com girişi sadece Doktor #1 verilerini döner', async () => {
+    const login = await req('/api/auth/login', {
+      method: 'POST',
+      role: null,
+      body: { email: 'doktor@medicore.com', password: 'medicore123' },
+    });
+    assert.strictEqual(login.status, 200);
+    assert.strictEqual(login.data.user.pg_rolu, 'rol_doktor');
+    assert.strictEqual(login.data.user.doktor_id, 1);
+
+    const labs = await req('/api/labs?limit=50', {
+      role: null,
+      headers: { Authorization: `Bearer ${login.data.token}` },
+    });
+    assert.strictEqual(labs.status, 200);
+    assert.strictEqual(labs.data.role, 'rol_doktor');
+    assert(labs.data.rows.length > 0, 'Doktor #1 kendi tahlillerini görebilmeli');
+    assert(
+      labs.data.rows.every((row) => Number(row.doktor_id) === 1),
+      'Doktor #1 başka doktorun tahlilini görmemeli'
+    );
+  });
+
+  // 11. Regresyon (Bug #4): Tarih GMT+3 saat diliminde 1 gün geri kaymamalı
+  await test('Regresyon (DATE UTC Kayması): 2027-01-01 randevusu API çıktısında tam 2027-01-01 döner', async () => {
+    const createRes = await req('/api/appointments', {
+      method: 'POST',
+      role: 'rol_sekreter',
+      body: {
+        hasta_id: 1,
+        doktor_id: 1,
+        randevu_tarihi: '2027-01-01',
+        randevu_saati: '10:30:00',
+        sikayet: 'UTC tarih kayması regresyon testi',
+      },
+    });
+    assert.strictEqual(createRes.status, 201, `Randevu oluşturulamadı: ${JSON.stringify(createRes.data)}`);
+    const createdId = createRes.data.randevu_id;
+
+    try {
+      const listRes = await req('/api/appointments?limit=100', {
+        role: 'rol_doktor',
+        headers: { 'X-Doktor-Id': '1' },
+      });
+      assert.strictEqual(listRes.status, 200);
+      const found = listRes.data.rows.find((r) => r.randevu_id === createdId);
+      assert(found, `Oluşturulan randevu #${createdId} listede bulunamadı`);
+      assert.strictEqual(
+        found.randevu_tarihi,
+        '2027-01-01',
+        `Tarih 1 gün kaydı! Beklenen 2027-01-01, gelen: ${found.randevu_tarihi}`
+      );
+    } finally {
+      await pool.query('DELETE FROM randevular WHERE randevu_id = $1', [createdId]);
+    }
+  });
+
+  // 12. Regresyon (Bug #5): Geçmiş tarihe randevu HTTP 400 (22023) dönmeli
+  await test('Regresyon: POST /api/appointments geçmiş tarih (2020-05-01) için HTTP 400 (22023) döner', async () => {
+    const r = await req('/api/appointments', {
+      method: 'POST',
+      role: 'rol_sekreter',
+      body: {
+        hasta_id: 1,
+        doktor_id: 1,
+        randevu_tarihi: '2020-05-01',
+        randevu_saati: '10:00:00',
+        sikayet: 'Geçmiş tarih API testi',
+      },
+    });
+    assert.strictEqual(r.status, 400, `Beklenen 400, gelen: ${r.status}`);
+    assert.strictEqual(r.data.pgCode, '22023', `Beklenen PG 22023, gelen: ${r.data.pgCode}`);
+  });
+
+  // 13. Regresyon (Bug #6): Olmayan doktor (999) müsaitlik sorgusu HTTP 404 dönmeli
+  await test('Regresyon: GET /api/appointments/availability olmayan doktor (999) için HTTP 404 döner', async () => {
+    const r = await req('/api/appointments/availability?doktor_id=999&tarih=2027-01-10', {
+      role: 'rol_sekreter',
+    });
+    assert.strictEqual(r.status, 404, `Beklenen 404, gelen: ${r.status}`);
+    assert.strictEqual(r.data.slots.length, 0);
   });
 
   console.log(`\nAPI Sınır Testi Sonuç: ${passed} başarılı, ${failed} başarısız.\n`);

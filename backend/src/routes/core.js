@@ -4,11 +4,10 @@
 // ============================================================================
 
 const express = require('express');
-const { pool, withRole, normalizeRole, formatPgError } = require('../db');
+const { pool, withRole, resolveAuthContext, formatPgError } = require('../db');
 const { parseLimit, parsePositiveInt } = require('../utils/validators');
 
 const router = express.Router();
-const getRole = (req) => normalizeRole(req.headers['x-db-role'] || req.query.role);
 
 // 1. Sistem Sağlık ve Veritabanı Satır Sayısı Özeti
 router.get('/health', async (req, res) => {
@@ -39,15 +38,15 @@ router.get('/health', async (req, res) => {
 
 // 2. Bölümler (Poliklinikler)
 router.get('/departments', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query(
         'SELECT bolum_id, bolum_adi, kat_no, telefon, aktif FROM bolumler ORDER BY bolum_id'
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
@@ -55,7 +54,7 @@ router.get('/departments', async (req, res) => {
 
 // 3. Doktorlar
 router.get('/doctors', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   let bolumId = null;
   if (req.query.bolum_id !== undefined && String(req.query.bolum_id).trim() !== '') {
     bolumId = parsePositiveInt(req.query.bolum_id);
@@ -64,7 +63,7 @@ router.get('/doctors', async (req, res) => {
     }
   }
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const params = [];
       let where = '';
       if (bolumId) {
@@ -83,7 +82,7 @@ router.get('/doctors', async (req, res) => {
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
@@ -91,9 +90,9 @@ router.get('/doctors', async (req, res) => {
 
 // 4. İlaçlar
 router.get('/medications', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query(
         `SELECT ilac_id, barkod, ilac_adi, etken_madde, birim_fiyat, stok_miktari, kritik_esik, recete_tipi
          FROM ilaclar
@@ -101,7 +100,7 @@ router.get('/medications', async (req, res) => {
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
@@ -109,14 +108,14 @@ router.get('/medications', async (req, res) => {
 
 // 5. Hastalar — Temel Listeleme & Arama (Issue #5 ve #7 birleşince rol bazlı maskeleme aktifleşir)
 router.get('/patients', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const search = String(req.query.search || '').trim();
   const limit = parseLimit(req.query.limit, 25, 100);
   if (limit === null) {
     return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
   }
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const params = [];
       let where = '';
       if (search) {
@@ -135,7 +134,7 @@ router.get('/patients', async (req, res) => {
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
@@ -143,7 +142,7 @@ router.get('/patients', async (req, res) => {
 
 // 6. Yeni Hasta Kaydı (CHECK & UNIQUE kısıtlarını doğrular)
 router.post('/patients', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const {
     tc_kimlik_no,
     ad,
@@ -158,7 +157,7 @@ router.post('/patients', async (req, res) => {
   } = req.body || {};
 
   try {
-    const created = await withRole(role, async (client) => {
+    const created = await withRole(ctx, async (client) => {
       const r = await client.query(
         `INSERT INTO hastalar
            (tc_kimlik_no, ad, soyad, dogum_tarihi, cinsiyet, kan_grubu, telefon, email, adres, sigorta_turu)
@@ -193,20 +192,20 @@ router.post('/patients', async (req, res) => {
 
 // 7. Denetim Kayıtları (Audit Trail — Trigger ile otomatik dolar)
 router.get('/audit-logs', async (req, res) => {
-  const role = getRole(req);
+  const ctx = resolveAuthContext(req);
   const limit = parseLimit(req.query.limit, 25, 100);
   if (limit === null) {
     return res.status(400).json({ error: 'limit parametresi pozitif bir tam sayı olmalıdır.' });
   }
   try {
-    const rows = await withRole(role, async (client) => {
+    const rows = await withRole(ctx, async (client) => {
       const r = await client.query(
         'SELECT * FROM denetim_loglari ORDER BY log_id DESC LIMIT $1',
         [limit]
       );
       return r.rows;
     });
-    res.json({ role, rows });
+    res.json({ role: ctx.role, rows });
   } catch (err) {
     res.status(err.code === '42501' ? 403 : 500).json(formatPgError(err));
   }
