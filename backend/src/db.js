@@ -35,7 +35,13 @@ const ALLOWED_ROLES = new Set([
 // role (rol_analist) düşer; giriş/yetki olmadan maskesiz admin verisi sızmaz.
 const DEFAULT_ROLE = 'rol_analist';
 const DEFAULT_DEMO_DOKTOR_ID = 1;
-const AUTH_SECRET = process.env.AUTH_SECRET || 'medicore-vtys-2026-hmac-secret';
+// Repoda sabit/açık gizli anahtar tutulmaz: .env içinde AUTH_SECRET verilmezse
+// uygulama açılışında 256-bit kriptografik rastgele anahtar üretilir.
+const AUTH_SECRET = process.env.AUTH_SECRET || crypto.randomBytes(32).toString('hex');
+
+function isDemoRoleHeaderEnabled() {
+  return String(process.env.ALLOW_DEMO_ROLE_HEADER ?? 'true').toLowerCase() !== 'false';
+}
 
 function normalizeRole(roleHeader) {
   const r = String(roleHeader || '').trim();
@@ -102,6 +108,10 @@ function resolveAuthContext(req) {
         ? parseOptionalDoktorId(tokenPayload.doktor_id) || DEFAULT_DEMO_DOKTOR_ID
         : null;
     return { role, doktorId, authenticated: true, user: tokenPayload };
+  }
+
+  if (!isDemoRoleHeaderEnabled()) {
+    return { role: DEFAULT_ROLE, doktorId: null, authenticated: false, user: null };
   }
 
   const role = normalizeRole(req?.headers?.['x-db-role'] || req?.query?.role);

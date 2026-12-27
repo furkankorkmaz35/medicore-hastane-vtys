@@ -268,6 +268,36 @@ async function main() {
     assert.strictEqual(r.data.slots.length, 0);
   });
 
+  // 14. Regresyon (Strict Mode): ALLOW_DEMO_ROLE_HEADER=false iken X-DB-Role yoksayılır, sadece Bearer token çalışır
+  await test('Regresyon (Strict Mode): ALLOW_DEMO_ROLE_HEADER=false iken X-DB-Role admin olamaz, Bearer token olur', async () => {
+    const prev = process.env.ALLOW_DEMO_ROLE_HEADER;
+    process.env.ALLOW_DEMO_ROLE_HEADER = 'false';
+    try {
+      const rSpoof = await req('/api/patients?limit=2', { role: 'rol_hastane_admin' });
+      assert.strictEqual(rSpoof.status, 200);
+      assert.strictEqual(rSpoof.data.role, 'rol_analist', 'Strict modda X-DB-Role admin olamamalı');
+      assert.strictEqual(rSpoof.data.masked, true);
+
+      const login = await req('/api/auth/login', {
+        method: 'POST',
+        role: null,
+        body: { email: 'admin@medicore.com', password: 'medicore123' },
+      });
+      assert.strictEqual(login.status, 200);
+
+      const rAuth = await req('/api/patients?limit=2', {
+        role: null,
+        headers: { Authorization: `Bearer ${login.data.token}` },
+      });
+      assert.strictEqual(rAuth.status, 200);
+      assert.strictEqual(rAuth.data.role, 'rol_hastane_admin');
+      assert.strictEqual(rAuth.data.masked, false);
+    } finally {
+      if (prev === undefined) delete process.env.ALLOW_DEMO_ROLE_HEADER;
+      else process.env.ALLOW_DEMO_ROLE_HEADER = prev;
+    }
+  });
+
   console.log(`\nAPI Sınır Testi Sonuç: ${passed} başarılı, ${failed} başarısız.\n`);
   await new Promise((resolve) => server.close(resolve));
   await pool.end();

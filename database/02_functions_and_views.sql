@@ -110,7 +110,11 @@ AS $$
     )
     SELECT
         sl.slot_saat AS saat,
-        NOT EXISTS (
+        (
+            p_tarih > CURRENT_DATE
+            OR (p_tarih = CURRENT_DATE AND sl.slot_saat >= LOCALTIME)
+        )
+        AND NOT EXISTS (
             SELECT 1
             FROM randevular r
             WHERE r.doktor_id = p_doktor_id

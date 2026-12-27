@@ -425,6 +425,28 @@ async function main() {
     assert.strictEqual(errCode, '42501', `Beklenen 42501, gelen: ${errCode}`);
   });
 
+  // 18. Regresyon: Bugünün geçmiş saatine randevu engeli + müsaitlik işaretlemesi
+  await test('Regresyon: sp_randevu_olustur bugünün geçmiş saatini reddeder (22023)', async () => {
+    let errCode = null;
+    try {
+      await withRole('rol_sekreter', async (c) => {
+        await c.query(
+          "CALL sp_randevu_olustur(1, 1, CURRENT_DATE, (CASE WHEN LOCALTIME > TIME '00:02:00' THEN (LOCALTIME - INTERVAL '1 minute')::TIME ELSE TIME '00:00:00' END), 'Geçmiş saat testi', NULL)"
+        );
+      });
+    } catch (e) {
+      errCode = e.code;
+    }
+    assert.strictEqual(errCode, '22023', `Beklenen 22023, gelen: ${errCode}`);
+
+    const pastAvailable = await pool.query(`
+      SELECT COUNT(*)::INT AS c
+      FROM fn_doktor_musaitlik_getir(1, CURRENT_DATE)
+      WHERE saat < LOCALTIME AND musait = TRUE
+    `);
+    assert.strictEqual(pastAvailable.rows[0].c, 0, 'Bugünün geçmiş saatleri müsait görünmemeli');
+  });
+
   console.log(`\nSonuç: ${passed} başarılı, ${failed} başarısız.\n`);
   await pool.end();
   process.exit(failed > 0 ? 1 : 0);

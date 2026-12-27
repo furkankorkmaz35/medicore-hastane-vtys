@@ -25,9 +25,10 @@ DECLARE
     v_hasta_var    BOOLEAN;
     v_cakisma      BOOLEAN;
 BEGIN
-    -- 0. Geçmiş tarih kontrolü (Geçmiş güne yeni randevu açılamaz)
-    IF p_tarih < CURRENT_DATE THEN
-        RAISE EXCEPTION 'Geçmiş bir tarihe (%) randevu oluşturulamaz.', p_tarih
+    -- 0. Geçmiş tarih veya bugünün geçmiş saati kontrolü
+    IF p_tarih < CURRENT_DATE
+       OR (p_tarih = CURRENT_DATE AND p_saat < LOCALTIME) THEN
+        RAISE EXCEPTION 'Geçmiş bir tarih veya saate (% %) randevu oluşturulamaz.', p_tarih, p_saat
             USING ERRCODE = '22023';
     END IF;
 
