@@ -9,6 +9,7 @@ Bu belge, **Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji 
 - **Ders:** Veritabanı Yönetim Sistemleri (VTYS)
 - **Ekip Üyeleri:**
   - Furkan Korkmaz — `2528002008` (`@furkankorkmaz35`)
+  - Ali Polatzada — `242802084` (`@elipoladzade-coder`)
   - Mehmet Uygun — `242804009` (`@MehmetUygun0`)
   - Ahmet Alperen Aydoğdu — `242804012` (`@MoonBorn0`)
   - Oğuz Han Uyar — `242802016` (`@theOguz16`)
@@ -27,10 +28,11 @@ Bu belge, **Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji 
    3. **Frontend:** React + Vite Yönetim Paneli
    4. **Proje Yönetimi:** GitHub (Public Repo + Issues) & Trello
 3. **Ekip Görev Dağılımı & İş Takibi**
-   1. Veritabanı Şeması, Normalizasyon (3NF), Seed Veri & Çekirdek API (`#1–#4`)
-   2. 6 UDF, 6 View, 1 Materialized View & 3 Atomik Stored Procedure (`#5–#6`)
-   3. 4 Rol (RBAC), Dinamik Maskeleme, RLS & 5 İndeksleme Stratejisi (`#7–#8`)
-   4. React Web Ön Yüzü, Trello Takibi & MCBÜ Sunumu (`#9–#10`)
+   1. Furkan Korkmaz (`2528002008`): Veritabanı Şeması, ER Diyagramı, Normalizasyon (3NF) ve Kısıtlar (`#1–#2`)
+   2. Ali Polatzada (`242802084`): 51.600+ Seed Veri Seti, Kurulum Scripti & Express Çekirdek API (`#3–#4`)
+   3. Mehmet Uygun (`242804009`): UDF, View, Materialized View & Atomik Stored Procedure (`#5–#6`)
+   4. Ahmet Alperen Aydoğdu (`242804012`): 4 Rol (RBAC), Dinamik Maskeleme, RLS & İndeksleme Stratejileri (`#7–#8`)
+   5. Oğuz Han Uyar (`242802016`): React Web Ön Yüzü, 34/34 Test, Trello & MCBÜ Sunumu (`#9–#10`)
 
 ---
 

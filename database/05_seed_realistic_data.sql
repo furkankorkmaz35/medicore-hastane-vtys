@@ -1,7 +1,7 @@
 -- ============================================================================
 -- MediCore - Hastane Yönetim & Randevu Sistemi
 -- 05_seed_realistic_data.sql
--- Sorumlu: Furkan Korkmaz (@furkankorkmaz35 - 2528002008) | Issue #3
+-- Sorumlu: Ali Polatzada (@elipoladzade-coder - 242802084) | Issue #3
 -- Gerçekçi Türkçe veri + Performans testleri için 51.600+ randevu & 10.000 hasta
 -- ============================================================================
 

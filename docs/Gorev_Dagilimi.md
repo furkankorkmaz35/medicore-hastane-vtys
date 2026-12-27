@@ -1,6 +1,6 @@
-# MediCore — 4 Kişilik Ekip Görev Dağılımı & İş Akışı
+# MediCore — 5 Kişilik Ekip Görev Dağılımı & İş Akışı
 
-Bu belge, **MediCore Hastane Yönetim & Randevu Sistemi** projesinde 4 ekip üyesi arasındaki görev paylaşımını, GitHub Issue eşleştirmelerini, branch/PR kurallarını ve Trello pano yapısını tanımlar.
+Bu belge, **MediCore Hastane Yönetim & Randevu Sistemi** projesinde 5 ekip üyesi arasındaki görev paylaşımını, GitHub Issue eşleştirmelerini, branch/PR kurallarını ve Trello pano yapısını tanımlar.
 
 ---
 
@@ -8,20 +8,23 @@ Bu belge, **MediCore Hastane Yönetim & Randevu Sistemi** projesinde 4 ekip üye
 
 | Üye | Öğrenci No | GitHub | Atanan Issue'lar | Ana Sorumluluk |
 | :--- | :---: | :--- | :---: | :--- |
-| **Furkan Korkmaz** | `2528002008` | `@furkankorkmaz35` | `#1`, `#2`, `#3`, `#4` | Veritabanı Çekirdeği (10 tablo, kısıtlar, ER/3NF), 50K+ Seed Veri & Temel Express API |
-| **Mehmet Uygun** | `242804009` | `@MehmetUygun0` | `#5`, `#6` | 6 UDF, 6 View, 1 Materialized View, 3 Atomik Stored Procedure & Randevu/Muayene API |
-| **Ahmet Alperen Aydoğdu** | `242804012` | `@MoonBorn0` | `#7`, `#8` | 4 PostgreSQL Rolü (RBAC), Veri Maskeleme, RLS, 5 İndeks Stratejisi & `EXPLAIN ANALYZE` Benchmark |
-| **Oğuz Han Uyar** | `242802016` | `@theOguz16` | `#9`, `#10` | React + Vite Web Ön Yüz Uygulaması, Trello Panosu & MCBÜ HFTTF Proje Sunumu |
+| **Furkan Korkmaz** | `2528002008` | `@furkankorkmaz35` | `#1`, `#2` | Proje Lideri, ER/Normalizasyon Raporu ve Veritabanı Şeması / Kısıtlar / Audit Trigger |
+| **Ali Polatzada** | `242802084` | `@elipoladzade-coder` | `#3`, `#4` | 10.000 Hasta + 51.600+ Seed Veri Seti, `setup_db.ps1` & Node.js + Express Çekirdek API |
+| **Mehmet Uygun** | `242804009` | `@MehmetUygun0` | `#5`, `#6` | UDF'ler, View/Materialized View, Atomik Stored Procedure'ler & Randevu/Muayene API |
+| **Ahmet Alperen Aydoğdu** | `242804012` | `@MoonBorn0` | `#7`, `#8` | 4 PostgreSQL Rolü (RBAC), Veri Maskeleme, RLS, JSONB/pgcrypto & `EXPLAIN ANALYZE` Benchmark |
+| **Oğuz Han Uyar** | `242802016` | `@theOguz16` | `#9`, `#10` | React + Vite Web Ön Yüz Uygulaması, 34/34 Test, Docker, Trello Panosu & MCBÜ Sunumu |
 
 ---
 
 ## 2. Detaylı Görev Kartları (GitHub Issues #1 – #10)
 
-### Furkan Korkmaz (`@furkankorkmaz35`)
+### Furkan Korkmaz (`@furkankorkmaz35` — `2528002008`)
 1. **Issue #1 — Proje İskeleti, Görev Dağılımı, ER Diyagramı ve 1NF–3NF Normalizasyon Raporu**
    - Çıktılar: `README.md`, `.gitignore`, `docs/Gorev_Dagilimi.md`, `docs/ER_ve_Normalizasyon_Raporu.md`
-2. **Issue #2 — 10 Normalize Varlık, Anahtarlar, 15+ Constraint ve Audit Trigger Şeması**
+2. **Issue #2 — 10 Çekirdek Normalize Varlık, Anahtarlar, Constraint'ler ve Audit Trigger Şeması**
    - Çıktılar: `database/01_schema_and_constraints.sql`
+
+### Ali Polatzada (`@elipoladzade-coder` — `242802084`)
 3. **Issue #3 — 10.000 Hasta + 51.600+ Randevuluk Seed Veri Seti ve Otomatik Kurulum Scripti**
    - Çıktılar: `database/05_seed_realistic_data.sql`, `database/setup_db.ps1`
 4. **Issue #4 — Node.js + Express + PostgreSQL Temel Backend API ve Rol Katmanı**
@@ -77,7 +80,7 @@ git push -u origin feat/issue-5-views-udfs
 
 - **Canlı Public Trello Panosu:** https://trello.com/b/SLX8Nx1U/medicore-hastane-vtys-projesi
 
-Trello panosunda 4 sütun (`Backlog`, `In Progress`, `In Review`, `Done`), 4 renkli ekip etiketi ve 10 görev kartı (`#1–#10`) aktif olarak yer almaktadır:
+Trello panosunda 4 sütun (`Backlog`, `In Progress`, `In Review`, `Done`), 5 renkli ekip etiketi ve 10 görev kartı (`#1–#10`) aktif olarak yer almaktadır:
 1. **Backlog (Planlanan)**
 2. **In Progress (Geliştiriliyor)**
 3. **In Review (PR / Test Aşamasında)**

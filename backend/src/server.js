@@ -1,6 +1,6 @@
 // ============================================================================
 // MediCore Backend — Express Sunucu Giriş Noktası
-// Sorumlu: Furkan Korkmaz (@furkankorkmaz35 - 2528002008) | Issue #4
+// Sorumlu: Ali Polatzada (@elipoladzade-coder - 242802084) | Issue #4
 // ============================================================================
 
 const express = require('express');

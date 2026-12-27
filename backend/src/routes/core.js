@@ -1,6 +1,6 @@
 // ============================================================================
 // MediCore Backend — Temel Çekirdek Endpoint'ler (Core Routes)
-// Sorumlu: Furkan Korkmaz (@furkankorkmaz35 - 2528002008) | Issue #4
+// Sorumlu: Ali Polatzada (@elipoladzade-coder - 242802084) | Issue #4
 // ============================================================================
 
 const express = require('express');

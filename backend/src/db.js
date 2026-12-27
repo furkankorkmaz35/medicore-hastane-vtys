@@ -1,6 +1,6 @@
 // ============================================================================
 // MediCore Backend — PostgreSQL Bağlantı Havuzu ve Rol Katmanı
-// Sorumlu: Furkan Korkmaz (@furkankorkmaz35 - 2528002008) | Issue #4
+// Sorumlu: Ali Polatzada (@elipoladzade-coder - 242802084) | Issue #4
 // ============================================================================
 
 const crypto = require('crypto');
