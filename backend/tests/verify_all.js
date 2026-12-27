@@ -307,9 +307,25 @@ async function main() {
     assert.strictEqual(real.rows.length, 14, `Aktif doktor için 14 slot bekleniyordu, gelen: ${real.rows.length}`);
   });
 
-  // 16. Regresyon Testi (Bug #2 & #3): Doktor RLS izolasyonu (tahliller + view'lar)
-  await test('Regresyon: rol_doktor (doktorId=1) başka doktorun tahlilini ve hastalarını göremez', async () => {
+  // 16. Regresyon Testi (Bug #2 & #3): Doktor RLS izolasyonu (tahliller pozitif+negatif + view'lar)
+  await test('Regresyon: rol_doktor (doktorId=1) kendi tahlilini okuyup ekleyebilir, başka doktorunkini göremez/ekleyemez', async () => {
+    const policies = (
+      await pool.query("SELECT policyname FROM pg_policies WHERE schemaname = 'public'")
+    ).rows.map((r) => r.policyname);
+    for (const p of ['pol_muayeneler_admin', 'pol_muayeneler_doktor', 'pol_tahliller_admin', 'pol_tahliller_doktor']) {
+      assert(policies.includes(p), `Eksik RLS politikası: ${p}`);
+    }
+
     const stats = await withRole({ role: 'rol_doktor', doktorId: 1 }, async (c) => {
+      const ownLabsTbl = (
+        await c.query(`
+          SELECT COUNT(*)::INT AS c
+          FROM tahliller t
+          JOIN randevular r ON r.randevu_id = t.randevu_id
+          WHERE r.doktor_id = 1
+        `)
+      ).rows[0].c;
+
       const foreignLabsTbl = (
         await c.query(`
           SELECT COUNT(*)::INT AS c
@@ -342,15 +358,46 @@ async function main() {
         `)
       ).rows[0].c;
 
-      return { foreignLabsTbl, foreignLabsView, foreignActiveAppt, ozetCount, foreignOzet };
+      return { ownLabsTbl, foreignLabsTbl, foreignLabsView, foreignActiveAppt, ozetCount, foreignOzet };
     });
 
     const totalPatients = (await pool.query('SELECT COUNT(*)::INT AS c FROM hastalar')).rows[0].c;
+    assert(stats.ownLabsTbl > 0, `Doktor #1 kendi tahlillerini görebilmeli (bulunan: ${stats.ownLabsTbl})`);
     assert.strictEqual(stats.foreignLabsTbl, 0, `tahliller RLS ihlali: ${stats.foreignLabsTbl} yabancı kayıt`);
     assert.strictEqual(stats.foreignLabsView, 0, `vw_kritik_tahlil_sonuclari ihlali: ${stats.foreignLabsView} yabancı kayıt`);
     assert.strictEqual(stats.foreignActiveAppt, 0, `vw_aktif_randevular ihlali: ${stats.foreignActiveAppt} yabancı kayıt`);
     assert.strictEqual(stats.foreignOzet, 0, `vw_hasta_tibbi_ozet ihlali: ${stats.foreignOzet} yabancı hasta`);
     assert(stats.ozetCount > 0 && stats.ozetCount < totalPatients, `Doktor #1 tüm ${totalPatients} hastayı görmemeli (${stats.ozetCount})`);
+
+    // Pozitif INSERT testi: Doktor #1 kendi randevusuna tahlil ekleyebilmeli
+    const doc1ApptId = (await pool.query('SELECT randevu_id FROM randevular WHERE doktor_id = 1 LIMIT 1')).rows[0].randevu_id;
+    const insertedId = await withRole({ role: 'rol_doktor', doktorId: 1 }, async (c) => {
+      const ins = await c.query(
+        `INSERT INTO tahliller (randevu_id, tahlil_turu, sonuc_json, kritik_bulgu)
+         VALUES ($1, 'RLS Pozitif Test', '{"glukoz":95}'::jsonb, FALSE)
+         RETURNING tahlil_id`,
+        [doc1ApptId]
+      );
+      return ins.rows[0].tahlil_id;
+    });
+    assert(insertedId > 0, 'Doktor #1 kendi randevusuna tahlil ekleyemedi');
+    await pool.query('DELETE FROM tahliller WHERE tahlil_id = $1', [insertedId]);
+
+    // Negatif INSERT testi: Doktor #1 başka doktorun (#2) randevusuna tahlil ekleyememeli (42501)
+    const doc2ApptId = (await pool.query('SELECT randevu_id FROM randevular WHERE doktor_id = 2 LIMIT 1')).rows[0].randevu_id;
+    let insertErrCode = null;
+    try {
+      await withRole({ role: 'rol_doktor', doktorId: 1 }, async (c) => {
+        await c.query(
+          `INSERT INTO tahliller (randevu_id, tahlil_turu, sonuc_json, kritik_bulgu)
+           VALUES ($1, 'RLS Negatif Test', '{"glukoz":95}'::jsonb, FALSE)`,
+          [doc2ApptId]
+        );
+      });
+    } catch (e) {
+      insertErrCode = e.code;
+    }
+    assert.strictEqual(insertErrCode, '42501', `Doktor #1 yabancı randevuya tahlil ekleyememeli (beklenen 42501, gelen: ${insertErrCode})`);
   });
 
   // 17. Regresyon Testi (Bug #3c): Doktor #1 başka doktorun (#2) randevusunu tamamlayamaz

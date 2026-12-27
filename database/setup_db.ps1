@@ -48,10 +48,14 @@ if (-not $Password) {
 $env:PGPASSWORD = $Password
 $env:PGCLIENTENCODING = "UTF8"
 
-Write-Host "`n[1/7] '$DbName' veritabanı kontrol ediliyor..." -ForegroundColor Yellow
+Write-Host "`n[1/8] '$DbName' veritabanı kontrol ediliyor..." -ForegroundColor Yellow
 $exists = & $psql -h $DbHost -p $DbPort -U $DbUser -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$DbName';"
+if ($LASTEXITCODE -ne 0) {
+    throw "PostgreSQL bağlantısı kurulamadı (exit $LASTEXITCODE)."
+}
 if ($exists -ne "1") {
-    & $psql -h $DbHost -p $DbPort -U $DbUser -d postgres -c "CREATE DATABASE $DbName WITH ENCODING 'UTF8';"
+    & $psql -v ON_ERROR_STOP=1 -h $DbHost -p $DbPort -U $DbUser -d postgres -c "CREATE DATABASE $DbName WITH ENCODING 'UTF8';"
+    if ($LASTEXITCODE -ne 0) { throw "Veritabanı '$DbName' oluşturulamadı." }
     Write-Host "Veritabanı '$DbName' oluşturuldu." -ForegroundColor Green
 } else {
     Write-Host "Veritabanı '$DbName' zaten mevcut, şema yenilenecek." -ForegroundColor DarkGray
@@ -67,20 +71,26 @@ $scripts = @(
     "08_lab_jsonb_and_auth.sql"
 )
 
+$totalSteps = $scripts.Count + 1
 $i = 2
 foreach ($script in $scripts) {
     $path = Join-Path $PSScriptRoot $script
     if (Test-Path $path) {
-        Write-Host "[$i/7] Çalıştırılıyor: $script ..." -ForegroundColor Yellow
+        Write-Host "[$i/$totalSteps] Çalıştırılıyor: $script ..." -ForegroundColor Yellow
         & $psql -v ON_ERROR_STOP=1 -h $DbHost -p $DbPort -U $DbUser -d $DbName -f $path
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Kurulum başarısız: $script hata verdi (exit $LASTEXITCODE)."
+            exit $LASTEXITCODE
+        }
     } else {
-        Write-Host "[$i/7] Atlanıyor (henüz PR birleştirilmedi): $script" -ForegroundColor DarkGray
+        Write-Error "Eksik SQL dosyası: $script"
+        exit 1
     }
     $i++
 }
 
-Write-Host "`nKurulum başarıyla tamamlandı! Tablo satır sayıları:" -ForegroundColor Green
-& $psql -h $DbHost -p $DbPort -U $DbUser -d $DbName -c "
+Write-Host "`nKurulum başarıyla tamamlandı! 12 Tablo satır sayıları:" -ForegroundColor Green
+& $psql -v ON_ERROR_STOP=1 -h $DbHost -p $DbPort -U $DbUser -d $DbName -c "
 SELECT 'bolumler' AS tablo, COUNT(*) AS kayit FROM bolumler
 UNION ALL SELECT 'doktorlar', COUNT(*) FROM doktorlar
 UNION ALL SELECT 'hastalar', COUNT(*) FROM hastalar
@@ -91,5 +101,7 @@ UNION ALL SELECT 'receteler', COUNT(*) FROM receteler
 UNION ALL SELECT 'recete_detaylari', COUNT(*) FROM recete_detaylari
 UNION ALL SELECT 'faturalar', COUNT(*) FROM faturalar
 UNION ALL SELECT 'denetim_loglari', COUNT(*) FROM denetim_loglari
+UNION ALL SELECT 'tahliller', COUNT(*) FROM tahliller
+UNION ALL SELECT 'kullanicilar', COUNT(*) FROM kullanicilar
 ORDER BY kayit DESC;
 "
