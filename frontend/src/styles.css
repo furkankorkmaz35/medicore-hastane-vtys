@@ -291,13 +291,19 @@ tr:hover td { background: #f8fafc; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
 
 .alert {
+  display: block;
   padding: 12px 15px;
   border-radius: 10px;
   font-size: 13.5px;
+  line-height: 1.55;
   margin-bottom: 16px;
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.alert code {
+  background: rgba(15, 23, 42, 0.08);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 12.5px;
 }
 .alert-success { background: var(--success-soft); color: #065f46; border: 1px solid #a7f3d0; }
 .alert-error   { background: var(--danger-soft);  color: #991b1b; border: 1px solid #fecaca; }
