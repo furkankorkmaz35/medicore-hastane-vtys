@@ -73,9 +73,11 @@ git push -u origin feat/issue-5-views-udfs
 
 ---
 
-## 4. Trello Pano Yapısı (Herkese Açık Pano İçin)
+## 4. Trello Pano Yapısı (Herkese Açık Pano)
 
-Trello panosunda aşağıdaki 4 sütun açılıp yukarıdaki 10 görev kartı ilgili üyelere atanacaktır:
+- **Canlı Public Trello Panosu:** https://trello.com/b/SLX8Nx1U/medicore-hastane-vtys-projesi
+
+Trello panosunda 4 sütun (`Backlog`, `In Progress`, `In Review`, `Done`), 4 renkli ekip etiketi ve 10 görev kartı (`#1–#10`) aktif olarak yer almaktadır:
 1. **Backlog (Planlanan)**
 2. **In Progress (Geliştiriliyor)**
 3. **In Review (PR / Test Aşamasında)**

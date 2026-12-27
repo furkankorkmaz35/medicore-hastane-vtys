@@ -90,7 +90,8 @@ Bu belge, **Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji 
 
 ## Slayt 8 — Kaynakça ve Herkese Açık Proje Bağlantıları
 - `[1]` **GitHub Deposu (Public):** https://github.com/furkankorkmaz35/medicore-hastane-vtys
-- `[2]` **Trello Görev Panosu (Public):** *(Trello panosu oluşturulduktan sonra herkese açık link buraya eklenecektir)*
+- `[2]` **Trello Görev Panosu (Public):** https://trello.com/b/SLX8Nx1U/medicore-hastane-vtys-projesi
+- `[3]` **GitHub Issues (10/10 Kapalı):** https://github.com/furkankorkmaz35/medicore-hastane-vtys/issues
 - `[3]` PostgreSQL 18 Resmi Dokümantasyonu: https://www.postgresql.org/docs/current/
 - `[4]` Node.js `node-postgres (pg)` Dokümantasyonu: https://node-postgres.com/
 

@@ -3,7 +3,11 @@
 **Manisa Celal Bayar Üniversitesi — Hasan Ferdi Turgutlu Teknoloji Fakültesi**  
 Veritabanı Yönetim Sistemleri (VTYS) Dönem Projesi
 
-MediCore, **PostgreSQL (RDBMS)** üzerine inşa edilmiş; 10 normalize varlık (3NF/BCNF), 6 farklı türde 15+ veri bütünlüğü kısıtı, 6 View, 1 Materialized View, 3 atomik Stored Procedure, 6 Kullanıcı Tanımlı Fonksiyon (UDF), 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (RBAC + RLS), 50.000+ satırlık veri seti üzerinde `EXPLAIN ANALYZE` performans optimizasyonu ve modern web arayüzü barındıran bir hastane yönetim platformudur.
+MediCore, **PostgreSQL 18 (RDBMS)** üzerine inşa edilmiş; **12 normalize varlık** (3NF/BCNF), 6 farklı türde **136 veri bütünlüğü kısıtı**, **7 View**, **1 Materialized View**, **4 atomik Stored Procedure**, **7 Kullanıcı Tanımlı Fonksiyon (UDF)**, 4 gerçek PostgreSQL rolüyle yetkilendirme/maskeleme (**RBAC + RLS + pgcrypto**), yarı yapısal **JSONB + GIN** laboratuvar tahlilleri, 51.648 randevuluk veri seti üzerinde `EXPLAIN (ANALYZE, BUFFERS)` performans optimizasyonu, **22/22 otomatik test paketi** ve modern **React + Vite + Docker** web arayüzü barındıran bir hastane yönetim platformudur.
+
+- **GitHub Deposu (Public):** https://github.com/furkankorkmaz35/medicore-hastane-vtys
+- **Trello Görev Panosu (Public):** https://trello.com/b/SLX8Nx1U/medicore-hastane-vtys-projesi
+- **Sunum Dosyası:** [docs/MediCore_Sunum_MCBU.pptx](docs/MediCore_Sunum_MCBU.pptx)
 
 ---
 
@@ -40,14 +44,14 @@ Detaylı görev kartları, kabul kriterleri ve branch kuralları için [docs/Gor
 ## İster – Çözüm Özeti (100 Puanlık RDBMS - PostgreSQL Kriterleri)
 
 - **Veritabanı Tasarımı (50 Puan):**
-  - **10 Varlık:** `bolumler`, `doktorlar`, `hastalar`, `randevular`, `muayeneler`, `ilaclar`, `receteler`, `recete_detaylari`, `faturalar`, `denetim_loglari`
+  - **12 Varlık:** `bolumler`, `doktorlar`, `hastalar`, `randevular`, `muayeneler`, `ilaclar`, `receteler`, `recete_detaylari`, `faturalar`, `denetim_loglari`, `tahliller` (`JSONB`), `kullanicilar` (`pgcrypto`)
   - **Normalizasyon:** 1NF → 2NF → 3NF/BCNF ([docs/ER_ve_Normalizasyon_Raporu.md](docs/ER_ve_Normalizasyon_Raporu.md))
   - **Anahtar & Bütünlük:** Identity PK, `ON DELETE RESTRICT / CASCADE` FK, çifte randevu engelleyen partial unique index ve audit log trigger'ları
-  - **6 Türde 15+ Constraint:** `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`, `CHECK`, `DEFAULT`
-  - **Performans Stratejileri:** B-Tree Composite, Partial Index, Covering Index (`INCLUDE`), GIN Trigram (`pg_trgm`) ve Materialized View
-- **Programlanabilir Nesneler (30 Puan):** 3 Stored Procedure, 6 View (+1 Materialized View), 6 UDF
-- **Güvenlik & Maskeleme (10 Puan):** 4 PostgreSQL rolü (`rol_hastane_admin`, `rol_doktor`, `rol_sekreter`, `rol_analist`), maskeli görünümler ve RLS
-- **Ön Yüz (10 Puan):** React + Vite yönetim paneli
+  - **6 Türde 136 Constraint:** `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `NOT NULL`, `CHECK`, `DEFAULT`
+  - **Performans Stratejileri:** B-Tree Composite, Partial Index, Covering Index (`INCLUDE`), GIN Trigram (`pg_trgm`), JSONB GIN ve Materialized View
+- **Programlanabilir Nesneler (30 Puan):** 4 Stored Procedure, 7 View (+1 Materialized View), 7 UDF
+- **Güvenlik & Maskeleme (10 Puan):** 4 PostgreSQL rolü (`rol_hastane_admin`, `rol_doktor`, `rol_sekreter`, `rol_analist`), maskeli görünümler, RLS ve `pgcrypto` bcrypt
+- **Ön Yüz & Testler (10 Puan):** 6 ekranlı React + Vite + Nginx yönetim paneli ve `npm test` (22/22 otomatik test)
 
 ---
 
